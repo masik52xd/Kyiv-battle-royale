@@ -1,0 +1,4318 @@
+<!DOCTYPE html>
+<html lang="uk">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<title>КИЇВ: BATTLE ROYALE | Тактичний 2D Шутер</title>
+<script async src="https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js"></script>
+<style>
+  :root {
+    --t-gold: #e6b34d;
+    --t-gold-bg: rgba(168, 120, 42, 0.72);
+    --at-blue: #6cb4f5;
+    --at-blue-bg: rgba(46, 98, 152, 0.72);
+    --hp-green: #5ce67a;
+    --storm-purple: #a855f7;
+    --hud-dark: rgba(34, 39, 42, 0.86);
+    --panel-bg: rgba(14, 18, 24, 0.92);
+    --border-subtle: rgba(255, 255, 255, 0.14);
+    --danger: #ff4c4c;
+  }
+  * { box-sizing: border-box; user-select: none; -webkit-user-select: none; }
+  html, body {
+    margin: 0; padding: 0; width: 100%; height: 100%;
+    overflow: hidden; background: #0b1118;
+    font-family: 'Segoe UI', Roboto, Arial, sans-serif;
+    color: #f4f6f8;
+  }
+  canvas#gameCanvas {
+    position: fixed; inset: 0; width: 100vw; height: 100vh; display: block;
+    cursor: crosshair;
+  }
+  .hidden { display: none !important; }
+
+  /* HUD LAYER */
+  #hudLayer {
+    position: fixed; inset: 0; pointer-events: none; z-index: 10;
+  }
+  .interactive { pointer-events: auto; }
+
+  /* Top Center KIEV BR HUD */
+  #topCenterHud {
+    position: absolute; top: 10px; left: 50%; transform: translateX(-50%);
+    text-align: center; display: flex; flex-direction: column; align-items: center;
+  }
+  #hudCityTitle {
+    font-size: 30px; font-weight: 900; letter-spacing: 2px; color: #fff;
+    text-shadow: 0 2px 10px rgba(0,0,0,0.75); line-height: 1;
+  }
+  #hudSubtitle {
+    font-size: 12px; font-weight: 700; color: rgba(255,255,255,0.92);
+    text-shadow: 0 1px 6px rgba(0,0,0,0.85); margin: 2px 0 6px;
+    letter-spacing: 0.5px;
+  }
+  #brStatusBar {
+    display: flex; align-items: stretch; height: 36px; min-width: 310px;
+    border-radius: 5px; overflow: hidden;
+    box-shadow: 0 4px 16px rgba(0,0,0,0.48);
+    border: 1px solid rgba(255,255,255,0.16);
+  }
+  .br-alive-box {
+    flex: 1; display: flex; align-items: center; justify-content: center; gap: 8px;
+    padding: 0 14px;
+    background: linear-gradient(90deg, rgba(130,92,32,0.85) 0%, rgba(168,120,42,0.92) 100%);
+    font-weight: 800; font-size: 15px; color: #fff5d6;
+    text-shadow: 0 1px 4px rgba(0,0,0,0.8);
+  }
+  .br-zone-timer {
+    width: 96px; display: flex; align-items: center; justify-content: center; gap: 4px;
+    background: rgba(34, 39, 44, 0.96); font-weight: 800; font-size: 16px;
+    color: #fff; border-left: 1px solid rgba(255,255,255,0.14);
+    border-right: 1px solid rgba(255,255,255,0.14);
+  }
+  .br-zone-timer.storm-moving {
+    background: rgba(126, 34, 206, 0.94);
+    animation: pulseStorm 0.8s infinite alternate;
+  }
+  .br-kills-box {
+    flex: 1; display: flex; align-items: center; justify-content: center; gap: 8px;
+    padding: 0 14px;
+    background: linear-gradient(270deg, rgba(40,86,136,0.85) 0%, rgba(48,98,150,0.92) 100%);
+    font-weight: 800; font-size: 15px; color: #dcf0ff;
+    text-shadow: 0 1px 4px rgba(0,0,0,0.8);
+  }
+  @keyframes pulseStorm {
+    from { box-shadow: 0 0 8px rgba(168,85,247,0.5); }
+    to { box-shadow: 0 0 20px rgba(192,132,252,0.95); }
+  }
+  @keyframes pulseDanger {
+    from { box-shadow: 0 0 8px rgba(255,50,50,0.6); }
+    to { box-shadow: 0 0 22px rgba(255,80,80,1); transform: scale(1.03); }
+  }
+
+  #phaseBanner {
+    margin-top: 6px; padding: 3px 12px; border-radius: 4px;
+    background: rgba(15, 20, 26, 0.78); border: 1px solid rgba(255,255,255,0.18);
+    font-size: 11px; font-weight: 800; letter-spacing: 0.5px; color: #f5d078;
+    text-transform: uppercase;
+  }
+  #bridgeWarningBar {
+    margin-top: 6px; width: 255px; background: rgba(18, 22, 28, 0.9);
+    border: 1px solid rgba(255, 190, 70, 0.75); border-radius: 5px; padding: 4px 8px;
+  }
+  #bridgeWarningBar.crit {
+    border-color: #ff4545; animation: pulseDanger 0.4s infinite alternate;
+  }
+  .bridge-bar-head {
+    display: flex; justify-content: space-between; font-size: 11px; font-weight: 800; margin-bottom: 3px;
+  }
+  .bridge-bar-track {
+    width: 100%; height: 6px; background: rgba(255,255,255,0.15); border-radius: 3px; overflow: hidden;
+  }
+  #bridgeBarFill {
+    height: 100%; width: 100%; background: linear-gradient(90deg, #ff4d4d, #ffc14d, #5ce67a);
+    transition: width 0.08s linear;
+  }
+
+  /* Top Left Minimap & Controls */
+  #topLeftPanel {
+    position: absolute; top: 12px; left: 14px; display: flex; flex-direction: column; gap: 6px;
+  }
+  #minimapWrap {
+    position: relative; border: 1.5px solid rgba(255,255,255,0.28); border-radius: 6px;
+    background: rgba(12, 18, 24, 0.85); overflow: hidden;
+    box-shadow: 0 4px 14px rgba(0,0,0,0.5);
+  }
+  #minimapCanvas { display: block; }
+  .minimap-label {
+    position: absolute; bottom: 2px; left: 5px; font-size: 9px; font-weight: 700;
+    color: rgba(255,255,255,0.72); letter-spacing: 0.4px; pointer-events: none;
+    text-shadow: 0 1px 3px #000;
+  }
+  .hud-btn-row { display: flex; gap: 6px; flex-wrap: wrap; max-width: 245px; }
+  .hud-pill {
+    pointer-events: auto; cursor: pointer;
+    background: rgba(18, 24, 32, 0.86); color: #eef3f8;
+    border: 1px solid rgba(255,255,255,0.22); border-radius: 5px;
+    padding: 5px 9px; font-size: 11px; font-weight: 700;
+    transition: 0.15s;
+  }
+  .hud-pill:hover { background: rgba(45, 62, 82, 0.95); border-color: var(--at-blue); }
+  .hud-pill.active-beta {
+    background: linear-gradient(135deg, #21619c, #3b8ee0);
+    border-color: #9ed2ff; color: #fff; box-shadow: 0 0 12px rgba(92, 174, 255, 0.55);
+  }
+
+  /* Top Right Killfeed */
+  #killfeed {
+    position: absolute; top: 18px; right: 16px;
+    display: flex; flex-direction: column; align-items: flex-end; gap: 5px;
+  }
+  .kf-item {
+    display: inline-flex; align-items: center; gap: 6px;
+    padding: 5px 11px; border-radius: 6px;
+    background: rgba(24, 28, 32, 0.84);
+    border: 1.5px solid rgba(175, 72, 72, 0.82);
+    font-size: 12px; font-weight: 700;
+    box-shadow: 0 3px 10px rgba(0,0,0,0.4);
+    animation: kfSlide 0.2s ease-out;
+  }
+  @keyframes kfSlide {
+    from { transform: translateX(24px); opacity: 0; }
+    to { transform: translateX(0); opacity: 1; }
+  }
+  .kf-t { color: var(--t-gold); }
+  .kf-at { color: var(--at-blue); }
+  .kf-wp { color: #e2e6ea; font-weight: 600; font-size: 11px; }
+
+  /* Left Squad Roster */
+  #teamLeftHud {
+    position: absolute; left: 16px; top: 27%; display: flex; flex-direction: column; gap: 7px;
+    width: 205px;
+  }
+  .roster-head-t {
+    font-size: 15px; font-weight: 900; color: var(--t-gold); letter-spacing: 0.8px;
+    text-shadow: 0 2px 8px rgba(0,0,0,0.85); margin-bottom: 2px;
+  }
+  .roster-card {
+    display: flex; align-items: center; gap: 9px; padding: 3px 8px 3px 3px;
+    border-radius: 4px;
+    background: linear-gradient(90deg, rgba(16,20,24,0.78) 0%, rgba(16,20,24,0.28) 100%);
+    width: 100%; transition: opacity 0.2s;
+  }
+  .roster-card.dead { opacity: 0.42; filter: grayscale(0.8); }
+  .roster-card.downed {
+    background: linear-gradient(90deg, rgba(145, 24, 24, 0.82), rgba(40, 14, 14, 0.4));
+    animation: pulseDanger 0.8s infinite alternate;
+  }
+  .roster-avatar {
+    width: 38px; height: 38px; border-radius: 3px; flex-shrink: 0; background: #1c222a;
+    border: 2px solid var(--at-blue);
+  }
+  .roster-info { display: flex; flex-direction: column; min-width: 0; flex: 1; }
+  .roster-name {
+    font-size: 12px; font-weight: 700; color: #fff;
+    text-shadow: 0 1px 4px rgba(0,0,0,0.9);
+    white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+  }
+  .roster-name.is-me { color: #9cf5ff; text-decoration: underline; }
+  .roster-hp {
+    display: flex; align-items: center; gap: 6px; font-size: 12px; font-weight: 800; color: var(--hp-green);
+    text-shadow: 0 1px 4px rgba(0,0,0,0.9);
+  }
+  .roster-hp.downed-txt { color: #ff8080; }
+  .roster-hp.dead-txt { color: #9ea7b0; }
+
+  /* Center Prompts */
+  #centerPrompts {
+    position: absolute; left: 50%; bottom: 135px; transform: translateX(-50%);
+    display: flex; flex-direction: column; align-items: center; gap: 8px;
+    pointer-events: none;
+  }
+  .prompt-pill {
+    background: rgba(12, 16, 22, 0.9); border: 1.5px solid rgba(255,255,255,0.3);
+    padding: 7px 16px; border-radius: 20px; font-size: 13px; font-weight: 800;
+    color: #fff; box-shadow: 0 4px 14px rgba(0,0,0,0.5); letter-spacing: 0.3px;
+  }
+  .prompt-pill.warn { border-color: #ff5555; color: #ff9c9c; background: rgba(70, 12, 12, 0.9); }
+  .prompt-pill.storm { border-color: #c084fc; color: #f3e8ff; background: rgba(65, 16, 105, 0.92); }
+  .prompt-pill.rescue { border-color: #5ce67a; color: #a7ffbc; background: rgba(12, 48, 22, 0.92); }
+  .progress-box {
+    width: 270px; background: rgba(10, 14, 20, 0.94);
+    border: 1.5px solid var(--t-gold); border-radius: 8px; padding: 8px 12px;
+  }
+  .progress-box-label { font-size: 12px; font-weight: 800; text-align: center; margin-bottom: 5px; }
+  .progress-box-bar { width: 100%; height: 9px; background: rgba(255,255,255,0.16); border-radius: 5px; overflow: hidden; }
+  .progress-box-fill { height: 100%; width: 0%; background: linear-gradient(90deg, #e6b34d, #5ce67a); }
+
+  /* Spectator Bar */
+  #spectatorBar {
+    position: absolute; top: 104px; left: 50%; transform: translateX(-50%);
+    background: rgba(12, 16, 22, 0.9); border: 1.5px solid rgba(255,255,255,0.25);
+    border-radius: 8px; padding: 8px 16px; display: flex; align-items: center; gap: 12px;
+    font-size: 13px; font-weight: 800; pointer-events: auto;
+  }
+
+  /* Bottom HUD */
+  #bottomLeftHud {
+    position: absolute; left: 16px; bottom: 16px;
+    display: flex; align-items: center; gap: 12px; flex-wrap: wrap;
+    background: linear-gradient(90deg, rgba(16,21,28,0.92), rgba(16,21,28,0.7));
+    border: 1px solid rgba(255,255,255,0.16); border-radius: 8px; padding: 10px 16px;
+  }
+  .stat-big { display: flex; align-items: center; gap: 5px; font-size: 22px; font-weight: 900; }
+  .stat-hp { color: var(--hp-green); }
+  .stat-arm { color: #79b8ff; }
+  .stat-med { color: #ff8e8e; font-size: 18px; }
+  .stat-cash { color: #f6c85f; font-size: 19px; }
+
+  #bottomRightHud {
+    position: absolute; right: 16px; bottom: 16px;
+    display: flex; flex-direction: column; align-items: flex-end; gap: 7px;
+  }
+  #weaponSlotsBar { display: flex; gap: 5px; flex-wrap: wrap; justify-content: flex-end; }
+  .w-slot {
+    padding: 5px 9px; border-radius: 5px; background: rgba(16,21,28,0.84);
+    border: 1px solid rgba(255,255,255,0.18); font-size: 11px; font-weight: 700; color: #b8c2cc;
+  }
+  .w-slot.active {
+    background: rgba(48, 72, 102, 0.94); border-color: var(--t-gold); color: #fff;
+  }
+  .w-slot.empty { opacity: 0.35; }
+  #activeWeaponBox {
+    display: flex; align-items: center; gap: 14px;
+    background: linear-gradient(270deg, rgba(16,21,28,0.92), rgba(16,21,28,0.7));
+    border: 1px solid rgba(255,255,255,0.18); border-radius: 8px; padding: 8px 14px;
+  }
+  #ammoDisplay { font-size: 24px; font-weight: 900; color: #fff; }
+  #ammoReserve { font-size: 14px; color: #9fb0c0; font-weight: 700; }
+  #weaponNameLabel { font-size: 12px; font-weight: 800; color: var(--t-gold); text-transform: uppercase; text-align: right; }
+
+  /* Full Screen Overlays */
+  .modal-backdrop {
+    position: fixed; inset: 0; z-index: 40;
+    background: radial-gradient(circle at 50% 35%, rgba(16, 26, 40, 0.82), rgba(8, 11, 16, 0.95));
+    backdrop-filter: blur(7px);
+    display: flex; align-items: center; justify-content: center; padding: 20px;
+  }
+  .panel-card {
+    background: rgba(17, 23, 31, 0.95);
+    border: 1.5px solid rgba(255,255,255,0.16);
+    border-radius: 14px; padding: 24px 28px;
+    box-shadow: 0 20px 60px rgba(0,0,0,0.75);
+    max-width: 980px; width: 100%; max-height: 92vh; overflow-y: auto;
+  }
+  .title-hero {
+    font-size: 44px; font-weight: 900; letter-spacing: 2.5px; text-align: center;
+    background: linear-gradient(180deg, #ffffff 0%, #c8dcf2 55%, #e6b34d 100%);
+    -webkit-background-clip: text; -webkit-text-fill-color: transparent;
+    margin: 0;
+  }
+  .subtitle-hero {
+    text-align: center; color: #9db2c7; font-size: 14px; font-weight: 600; margin: 4px 0 20px;
+  }
+
+  .btn {
+    cursor: pointer; border: none; border-radius: 8px; padding: 12px 20px;
+    font-size: 15px; font-weight: 800; letter-spacing: 0.4px;
+    transition: transform 0.12s, filter 0.15s, box-shadow 0.15s;
+    display: inline-flex; align-items: center; justify-content: center; gap: 8px;
+  }
+  .btn:hover { filter: brightness(1.12); transform: translateY(-1px); }
+  .btn:active { transform: translateY(1px); }
+  .btn-gold {
+    background: linear-gradient(135deg, #d89b32, #f1c365); color: #191305;
+    box-shadow: 0 6px 20px rgba(230, 179, 77, 0.32);
+  }
+  .btn-blue {
+    background: linear-gradient(135deg, #2d73b8, #63adf2); color: #fff;
+    box-shadow: 0 6px 20px rgba(92, 165, 240, 0.32);
+  }
+  .btn-dark {
+    background: rgba(38, 48, 62, 0.92); color: #e8eef4;
+    border: 1px solid rgba(255,255,255,0.2);
+  }
+  .btn-green {
+    background: linear-gradient(135deg, #2ca352, #5ce67a); color: #08200f;
+  }
+  .btn-danger {
+    background: linear-gradient(135deg, #b83232, #ee5555); color: #fff;
+  }
+  .btn-sm { padding: 7px 12px; font-size: 12px; border-radius: 6px; }
+
+  .input-field {
+    background: rgba(9, 13, 19, 0.9); border: 1.5px solid rgba(255,255,255,0.22);
+    border-radius: 8px; padding: 10px 14px; color: #fff; font-size: 15px; font-weight: 700;
+    outline: none; width: 100%;
+  }
+  .input-field:focus { border-color: var(--t-gold); }
+
+  .menu-grid { display: grid; grid-template-columns: 1.15fr 0.85fr; gap: 22px; }
+  @media (max-width: 780px) { .menu-grid { grid-template-columns: 1fr; } }
+
+  .mode-pills { display: flex; gap: 8px; margin-bottom: 14px; flex-wrap: wrap; }
+  .mode-pill {
+    flex: 1; min-width: 90px; padding: 9px; text-align: center; border-radius: 7px; cursor: pointer;
+    background: rgba(255,255,255,0.06); border: 1.5px solid rgba(255,255,255,0.14);
+    font-weight: 800; font-size: 13px; color: #b8c7d8;
+  }
+  .mode-pill.active {
+    background: rgba(230, 179, 77, 0.22); border-color: var(--t-gold); color: #ffe2a0;
+  }
+
+  /* Party Lobby */
+  .lobby-roster-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 10px; margin: 14px 0; }
+  .lobby-slot {
+    display: flex; align-items: center; justify-content: space-between;
+    padding: 8px 10px; border-radius: 7px;
+    background: rgba(255,255,255,0.06); border: 1px solid rgba(255,255,255,0.1);
+    font-size: 13px; font-weight: 700;
+  }
+  .badge { padding: 2px 7px; border-radius: 4px; font-size: 11px; font-weight: 800; }
+  .badge-ready { background: rgba(92, 230, 122, 0.22); color: #75f592; }
+  .badge-wait { background: rgba(255, 190, 70, 0.2); color: #ffd17a; }
+  .badge-bot { background: rgba(140, 165, 195, 0.22); color: #bcd2ea; }
+
+  /* Fullscreen Countdown */
+  #countdownOverlay {
+    position: fixed; inset: 0; z-index: 60;
+    background: radial-gradient(circle, rgba(20,30,45,0.88), rgba(5,8,14,0.98));
+    display: flex; flex-direction: column; align-items: center; justify-content: center;
+  }
+  #countdownNum {
+    font-size: 148px; font-weight: 900; color: var(--t-gold);
+    text-shadow: 0 0 40px rgba(230, 179, 77, 0.8);
+    animation: countZoom 0.85s ease-out;
+  }
+  @keyframes countZoom {
+    0% { transform: scale(2.1); opacity: 0; }
+    35% { transform: scale(0.95); opacity: 1; }
+    100% { transform: scale(1); opacity: 1; }
+  }
+
+  /* Skin Selection Screen */
+  #skinSelectScreen {
+    position: fixed; inset: 0; z-index: 55;
+    background: radial-gradient(circle at 50% 25%, rgba(28, 42, 62, 0.94), rgba(9, 13, 19, 0.98));
+    display: flex; flex-direction: column; align-items: center; justify-content: center; padding: 20px;
+    animation: skinSlideIn 0.65s cubic-bezier(0.16, 1, 0.3, 1);
+  }
+  @keyframes skinSlideIn {
+    0% { opacity: 0; transform: translateY(45px) scale(0.96); filter: blur(10px); }
+    100% { opacity: 1; transform: translateY(0) scale(1); filter: blur(0); }
+  }
+  .skins-grid {
+    display: grid; grid-template-columns: repeat(5, minmax(150px, 190px)); gap: 14px;
+    margin: 20px 0 22px; max-width: 100%; overflow-x: auto; padding: 6px;
+  }
+  .skin-card {
+    background: rgba(17, 24, 34, 0.92); border: 2px solid rgba(255,255,255,0.16);
+    border-radius: 12px; padding: 12px; cursor: pointer; text-align: center;
+    transition: transform 0.2s, border-color 0.2s, box-shadow 0.2s;
+    display: flex; flex-direction: column; align-items: center; gap: 8px;
+    animation: cardRise 0.5s ease-out backwards;
+  }
+  .skin-card:nth-child(1) { animation-delay: 0.06s; }
+  .skin-card:nth-child(2) { animation-delay: 0.13s; }
+  .skin-card:nth-child(3) { animation-delay: 0.20s; }
+  .skin-card:nth-child(4) { animation-delay: 0.27s; }
+  .skin-card:nth-child(5) { animation-delay: 0.34s; }
+  @keyframes cardRise {
+    from { opacity: 0; transform: translateY(30px); }
+    to { opacity: 1; transform: translateY(0); }
+  }
+  .skin-card:hover { transform: translateY(-6px); border-color: rgba(255,255,255,0.48); }
+  .skin-card.selected {
+    border-color: var(--t-gold); transform: translateY(-8px) scale(1.03);
+    box-shadow: 0 12px 32px rgba(230, 179, 77, 0.38);
+    background: linear-gradient(180deg, rgba(44, 38, 22, 0.92), rgba(18, 24, 34, 0.96));
+  }
+  .skin-preview-canvas {
+    width: 128px; height: 128px; border-radius: 10px;
+    background: radial-gradient(circle at 50% 40%, #27374d, #111822);
+    border: 1px solid rgba(255,255,255,0.12);
+  }
+
+  /* Pre-drop Tactical Map Overlay */
+  #preRoundMapScreen {
+    position: fixed; inset: 0; z-index: 35;
+    background: rgba(8, 12, 18, 0.8); backdrop-filter: blur(5px);
+    display: flex; align-items: center; justify-content: center; padding: 16px;
+  }
+  .tac-map-box {
+    position: relative; width: 850px; max-width: 96vw;
+    background: rgba(14, 20, 28, 0.96); border: 2px solid rgba(255,255,255,0.2);
+    border-radius: 14px; padding: 18px 22px;
+  }
+  #tacMapCanvas {
+    width: 100%; height: auto; border-radius: 8px;
+    border: 1.5px solid rgba(255,255,255,0.22); cursor: pointer; display: block;
+  }
+
+  /* Buy / Upgrade Terminal Menu */
+  .buy-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(215px, 1fr)); gap: 11px; margin: 14px 0; }
+  .buy-item {
+    background: rgba(24, 32, 43, 0.92); border: 1.5px solid rgba(255,255,255,0.14);
+    border-radius: 9px; padding: 11px; cursor: pointer; transition: 0.14s;
+    display: flex; flex-direction: column; gap: 5px;
+  }
+  .buy-item:hover:not(.disabled) { border-color: var(--t-gold); background: rgba(38, 48, 64, 0.95); }
+  .buy-item.owned { border-color: var(--hp-green); }
+  .buy-item.disabled { opacity: 0.45; cursor: not-allowed; }
+
+  /* Flashbang Overlay & Damage Vignette */
+  #flashOverlay {
+    position: fixed; inset: 0; background: #fff; opacity: 0; pointer-events: none; z-index: 30;
+  }
+  #damageVignette {
+    position: fixed; inset: 0; pointer-events: none; z-index: 29; opacity: 0;
+    box-shadow: inset 0 0 110px 35px rgba(255, 35, 35, 0.85);
+    transition: opacity 0.1s;
+  }
+
+  /* Scoreboard TAB */
+  #scoreboardOverlay {
+    position: fixed; inset: 0; z-index: 45;
+    background: rgba(8, 12, 18, 0.76); display: flex; align-items: center; justify-content: center;
+  }
+  table.sb-table { width: 100%; border-collapse: collapse; margin-top: 8px; font-size: 13px; }
+  table.sb-table th, table.sb-table td {
+    padding: 7px 10px; text-align: left; border-bottom: 1px solid rgba(255,255,255,0.1);
+  }
+
+  .webrtc-box {
+    background: rgba(9, 14, 21, 0.85); border: 1px solid rgba(108, 180, 245, 0.35);
+    border-radius: 9px; padding: 10px 14px; margin-top: 10px;
+  }
+  .code-pill {
+    font-family: monospace; font-size: 24px; font-weight: 900; letter-spacing: 3px;
+    color: var(--t-gold); background: rgba(0,0,0,0.45); padding: 6px 14px; border-radius: 7px;
+    border: 1px dashed rgba(230, 179, 77, 0.6); display: inline-block;
+  }
+</style>
+</head>
+<body>
+
+<canvas id="gameCanvas"></canvas>
+<div id="flashOverlay"></div>
+<div id="damageVignette"></div>
+
+<!-- IN-GAME HUD -->
+<div id="hudLayer" class="hidden">
+  <div id="topLeftPanel">
+    <div id="minimapWrap">
+      <canvas id="minimapCanvas" width="228" height="108"></canvas>
+      <div class="minimap-label">КИЇВ • РАДАР [Q — мітка]</div>
+    </div>
+    <div class="hud-btn-row">
+      <button id="btnToggleTopDown" class="hud-pill" title="Клавіша V">[V] Вид зверху BETA</button>
+      <button id="btnToggleAudio" class="hud-pill" title="Звук">🔊 Звук</button>
+      <button id="btnToggleControls" class="hud-pill">[H] Керування</button>
+      <button id="btnInGameMenu" class="hud-pill">☰ Меню</button>
+    </div>
+  </div>
+
+  <div id="topCenterHud">
+    <div id="hudCityTitle">КИЇВ: BATTLE ROYALE</div>
+    <div id="hudSubtitle">Дніпро • Пішохідний міст • Шторм</div>
+    <div id="brStatusBar">
+      <div class="br-alive-box">👥 ЖИВИХ: <span id="hudAliveCount">12</span></div>
+      <div class="br-zone-timer" id="hudZoneTimer">🌀 0:45</div>
+      <div class="br-kills-box">🎯 ФРАГИ: <span id="hudMyKills">0</span></div>
+    </div>
+    <div id="phaseBanner">ФАЗА ЗОНИ 1</div>
+    <div id="bridgeWarningBar" class="hidden">
+      <div class="bridge-bar-head">
+        <span>⚠️ НА МОСТІ (МАКС 20с)</span>
+        <span id="bridgeTimerText">20.0с</span>
+      </div>
+      <div class="bridge-bar-track"><div id="bridgeBarFill"></div></div>
+    </div>
+  </div>
+
+  <div id="spectatorBar" class="hidden">
+    <span>👁️ РЕЖИМ СПОСТЕРІГАЧА: <b id="specTargetName" style="color:var(--t-gold)">—</b></span>
+    <button id="btnSpecPrev" class="hud-pill">◀ Попередній</button>
+    <button id="btnSpecNext" class="hud-pill">Наступний ▶</button>
+    <button id="btnSpecExit" class="hud-pill" style="border-color:#ff5555;color:#ff9c9c;">Вийти в меню</button>
+  </div>
+
+  <div id="killfeed"></div>
+
+  <div id="teamLeftHud">
+    <div class="roster-head-t" id="rosterTitle">ТВІЙ ЗАГІН</div>
+    <div id="rosterList" style="display:flex;flex-direction:column;gap:6px;width:100%;"></div>
+  </div>
+
+  <div id="centerPrompts"></div>
+
+  <div id="bottomLeftHud">
+    <div class="stat-big stat-hp">♥ <span id="hudMyHp">100</span></div>
+    <div class="stat-big stat-arm">🛡️ <span id="hudMyArmor">0</span></div>
+    <div class="stat-big stat-med">✚ <span id="hudMyMeds">1</span></div>
+    <div class="stat-big stat-cash">$<span id="hudMyCash">400</span></div>
+    <button id="btnUseMedHud" class="hud-pill interactive" style="border-color:#5ce67a;color:#a7ffbc;">[X] Аптечка</button>
+    <button id="btnOpenBuyHud" class="hud-pill interactive" style="border-color:var(--t-gold);color:#ffe199;">[B] Термінал</button>
+  </div>
+
+  <div id="bottomRightHud">
+    <div id="weaponSlotsBar">
+      <div class="w-slot" id="slot1">[1] —</div>
+      <div class="w-slot" id="slot2">[2] Пістолет</div>
+      <div class="w-slot" id="slot3">[3] Ніж</div>
+      <div class="w-slot" id="slot4">[4] Дим</div>
+      <div class="w-slot" id="slot5">[5] Флеш</div>
+      <div class="w-slot" id="slot6">[6] HE</div>
+    </div>
+    <div id="activeWeaponBox">
+      <canvas id="hudWeaponCanvas" width="118" height="44"></canvas>
+      <div>
+        <div id="weaponNameLabel">GLOCK-18</div>
+        <div><span id="ammoDisplay">14</span> <span id="ammoReserve">/ 56</span></div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- MAIN MENU -->
+<div id="mainMenu" class="modal-backdrop">
+  <div class="panel-card">
+    <h1 class="title-hero">КИЇВ: BATTLE ROYALE</h1>
+    <p class="subtitle-hero">Динамічний тактичний 2D/2.5D Battle Royale на Дніпрі • Лут, Шторм, Човни, Зіплайни • Стиль CS2 / R6S / Valorant</p>
+
+    <div class="menu-grid">
+      <div>
+        <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px;">
+          <label style="font-size:12px;font-weight:800;color:#9eb3c8;letter-spacing:0.6px;">ГРАВЕЦЬ: <span id="nickDisplayLabel" style="color:var(--t-gold);font-size:14px;">Бочко</span></label>
+          <button id="btnChangeNick" class="btn btn-dark btn-sm">✏️ Змінити нікнейм</button>
+        </div>
+        <div id="nickEditWrap" class="hidden" style="display:flex;gap:8px;margin:0 0 14px;">
+          <input id="nickInput" class="input-field" maxlength="16" placeholder="Введи нікнейм (напр. Бочко)" />
+          <button id="btnSaveNick" class="btn btn-green btn-sm">✓ OK</button>
+          <button id="btnRandNick" class="btn btn-dark btn-sm" title="Випадковий нік">🎲</button>
+        </div>
+
+        <label style="font-size:12px;font-weight:800;color:#9eb3c8;letter-spacing:0.6px;">РЕЖИМ BATTLE ROYALE</label>
+        <div class="mode-pills" id="brModePills" style="margin-top:6px;">
+          <div class="mode-pill active" data-brmode="squad" style="color:var(--t-gold);">👥 Загони (Дуо / Сквади)</div>
+          <div class="mode-pill" data-brmode="solo" style="color:var(--at-blue);">🐺 Соло (Кожен сам за себе)</div>
+        </div>
+
+        <label style="font-size:12px;font-weight:800;color:#9eb3c8;letter-spacing:0.6px;">РОЗМІР ЛОБІ / УЧАСНИКІВ</label>
+        <div class="mode-pills" id="playerCountPills" style="margin-top:6px;">
+          <div class="mode-pill" data-cnt="8">8 бійців</div>
+          <div class="mode-pill active" data-cnt="12">12 бійців</div>
+          <div class="mode-pill" data-cnt="16">16 бійців (Повний)</div>
+        </div>
+
+        <div style="display:flex;flex-direction:column;gap:10px;margin-top:16px;">
+          <button id="btnPlayBots" class="btn btn-gold" style="font-size:17px;">🤖 ГРАТИ З БОТАМИ (ШІ)</button>
+          <button id="btnPlayOnlineMenu" class="btn btn-blue" style="font-size:16px;">🌐 ГРАТИ ОНЛАЙН (WebRTC)</button>
+        </div>
+
+        <div id="onlineJoinDrawer" class="hidden" style="margin-top:10px;padding:12px;background:rgba(10,15,22,0.85);border:1px solid rgba(108,180,245,0.35);border-radius:10px;">
+          <div style="display:flex;gap:8px;flex-wrap:wrap;">
+            <button id="btnCreateOnline" class="btn btn-blue btn-sm" style="flex:1;">+ Створити кімнату</button>
+            <input id="joinCodeInput" class="input-field" placeholder="Код кімнати (KYIV-123)" style="flex:1.2;min-width:140px;padding:7px 10px;font-size:13px;text-transform:uppercase;" />
+            <button id="btnJoinOnline" class="btn btn-green btn-sm">Увійти</button>
+          </div>
+        </div>
+      </div>
+
+      <div style="background:rgba(10,14,20,0.78);border:1px solid rgba(255,255,255,0.12);border-radius:10px;padding:14px 16px;font-size:13px;line-height:1.5;">
+        <div style="font-weight:900;color:var(--t-gold);font-size:15px;margin-bottom:8px;">🔥 МЕХАНІКИ BATTLE ROYALE НА ДНІПРІ</div>
+        <ul style="margin:0;padding-left:18px;display:flex;flex-direction:column;gap:5px;color:#cdd8e3;">
+          <li><b>Висадка (15с):</b> Обери точку висадки на мапі (Лівий / Правий берег або біля мосту) після вибору скіна.</li>
+          <li><b>Шторм та Зона:</b> Кільце поступово звужується — змушує переправлятися через широкий Дніпро!</li>
+          <li><b>Правило Мосту (20с):</b> Не можна сидіти на мості довше <b>20с поспіль</b> — конструкція не витримує і скидає у воду!</li>
+          <li><b>Човни, Причали та Зіплайни:</b> Швидка переправа через широку річку, автозлаз на причалах/берегах + зіплайни <b>[E]</b>.</li>
+          <li><b>Лут + Термінал [B]:</b> Знаходь зброю, броню, аптечки <b>[X]</b>, гранати або докупай на терміналах постачання за кеш!</li>
+          <li><b>Вода та Обтрушування (3с):</b> У воді не стріляєш і пливеш повільно. Тімейт кидає нитку <b>[F]</b> з мосту, потім <b>3с обтрушування</b>!</li>
+          <li><b>Порятунок під мостом (40с):</b> У Загонах нокаутованого тягнуть <b>[F]</b> на <b>Лодка відновлення</b> під мостом!</li>
+        </ul>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- PARTY LOBBY (WebRTC) -->
+<div id="lobbyScreen" class="modal-backdrop hidden">
+  <div class="panel-card">
+    <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:12px;">
+      <div>
+        <div style="font-size:12px;font-weight:800;color:#8fa6bf;">ОНЛАЙН ПАТІ • BATTLE ROYALE (WebRTC)</div>
+        <h2 style="margin:2px 0 0;font-size:26px;">Кімната очікування</h2>
+      </div>
+      <div style="display:flex;align-items:center;gap:10px;">
+        <span style="font-size:12px;color:#9eb3c8;">Код кімнати:</span>
+        <span class="code-pill" id="lobbyCodeDisplay">KYIV-000</span>
+        <button id="btnCopyRoomCode" class="btn btn-dark btn-sm">📋 Копіювати</button>
+      </div>
+    </div>
+
+    <div class="webrtc-box">
+      <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;">
+        <span id="rtcStatusText" style="font-size:13px;font-weight:700;color:#8cc8ff;">🔌 Кімната готова! Друг вводить лише код кімнати.</span>
+        <button id="btnToggleManualRtc" class="btn btn-dark btn-sm" style="padding:4px 8px;opacity:0.65;" title="Резервний P2P режим">⚙️</button>
+      </div>
+      <div id="manualRtcPanel" class="hidden" style="margin-top:10px;border-top:1px solid rgba(255,255,255,0.12);padding-top:10px;">
+        <div style="font-size:11px;color:#9fb4c8;margin-bottom:6px;">
+          Резервний P2P режим: скопіюй ключ Хоста → Гість генерує відповідь → Хост приймає.
+        </div>
+        <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;">
+          <button id="btnRtcMakeOffer" class="btn btn-blue btn-sm">1. Створити ключ</button>
+          <input id="rtcLocalToken" class="input-field" style="flex:1;min-width:140px;font-size:11px;padding:6px 10px;" readonly placeholder="Твій ключ..." />
+          <button id="btnRtcCopyLocal" class="btn btn-dark btn-sm">📋</button>
+        </div>
+        <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-top:6px;">
+          <input id="rtcRemoteToken" class="input-field" style="flex:1;min-width:160px;font-size:11px;padding:6px 10px;" placeholder="Встав ключ друга..." />
+          <button id="btnRtcMakeAnswer" class="btn btn-gold btn-sm">2. Відповісти</button>
+          <button id="btnRtcAcceptAnswer" class="btn btn-green btn-sm">3. Прийняти</button>
+        </div>
+      </div>
+    </div>
+
+    <div style="display:flex;justify-content:space-between;align-items:center;margin-top:12px;flex-wrap:wrap;gap:8px;">
+      <div style="display:flex;gap:6px;align-items:center;">
+        <span style="font-size:12px;color:#9eb3c8;font-weight:700;">Режим:</span>
+        <button id="btnLobbyToggleMode" class="btn btn-dark btn-sm">Загони / Соло</button>
+        <button id="btnLobbyCycleTeam" class="btn btn-dark btn-sm">⇄ Змінити загін</button>
+      </div>
+      <div style="display:flex;gap:8px;flex-wrap:wrap;">
+        <button id="btnAddBot" class="btn btn-dark btn-sm">+ Додати ШІ</button>
+        <button id="btnFillBots" class="btn btn-dark btn-sm">🤖 Заповнити лобі ботами</button>
+      </div>
+    </div>
+
+    <div id="lobbyRosterGrid" class="lobby-roster-grid"></div>
+
+    <div style="display:flex;justify-content:space-between;align-items:center;margin-top:14px;">
+      <button id="btnLeaveLobby" class="btn btn-danger">← Вийти</button>
+      <div style="display:flex;gap:10px;align-items:center;">
+        <span id="lobbyReadyHint" style="font-size:12px;color:#9eb3c8;">Мін. 2 учасники для старту (можна додати ботів)</span>
+        <button id="btnLobbyReady" class="btn btn-green">✓ ГОТОВИЙ!</button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- FULLSCREEN COUNTDOWN -->
+<div id="countdownOverlay" class="hidden">
+  <div style="font-size:22px;font-weight:800;letter-spacing:3px;color:#b8cbe0;margin-bottom:10px;">BATTLE ROYALE • ЗАПУСК МАТЧУ</div>
+  <div id="countdownNum">3</div>
+  <div style="font-size:15px;color:#8fa6bf;margin-top:12px;">КИЇВ • ДНІПРО • ПІШОХІДНИЙ МІСТ</div>
+</div>
+
+<!-- ANIMATED SKIN SELECTION SCREEN -->
+<div id="skinSelectScreen" class="hidden">
+  <div style="text-align:center;">
+    <div style="font-size:13px;font-weight:800;letter-spacing:2px;color:var(--t-gold);">ВИБІР СКІНА ДЛЯ БОЮ</div>
+    <h2 style="margin:4px 0 0;font-size:32px;font-weight:900;">ОБЕРИ СВОГО ОПЕРАТИВНИКА</h2>
+    <div id="skinTeamBadge" style="margin-top:6px;font-size:14px;font-weight:800;"></div>
+  </div>
+
+  <div class="skins-grid" id="skinsGrid"></div>
+
+  <div style="display:flex;gap:14px;align-items:center;">
+    <button id="btnLockSkin" class="btn btn-gold" style="font-size:17px;padding:13px 34px;">⚡ ПІДТВЕРДИТИ СКІН І ДО ВИСАДКИ!</button>
+  </div>
+</div>
+
+<!-- 15-SECOND PRE-DROP TACTICAL MAP -->
+<div id="preRoundMapScreen" class="hidden">
+  <div class="tac-map-box">
+    <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px;">
+      <div>
+        <div style="font-size:11px;font-weight:800;color:var(--t-gold);letter-spacing:1px;">ВИСАДКА НА МАПУ КИЄВА (15с)</div>
+        <h3 id="tacMapTitle" style="margin:2px 0 0;font-size:20px;">Клікни на точку висадки (береги, причали або біля мосту)</h3>
+      </div>
+      <div style="text-align:right;">
+        <div style="font-size:11px;color:#9eb3c8;">ВИСАДКА ЧЕРЕЗ</div>
+        <div id="tacTimerLabel" style="font-size:28px;font-weight:900;color:#fff;">15с</div>
+      </div>
+    </div>
+
+    <canvas id="tacMapCanvas" width="800" height="378"></canvas>
+
+    <div id="tacChoiceInfo" style="margin:10px 0;font-size:13px;font-weight:700;color:#dce8f5;text-align:center;"></div>
+
+    <div style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;">
+      <div style="font-size:12px;color:#9eb3c8;">
+        💡 Порада: зелений хрест = <b>Лодка відновлення</b> • ⚓ причали мають човни • 🌿 кущі ховають здалеку!
+      </div>
+      <button id="btnConfirmDropNow" class="btn btn-green btn-sm">⚡ Готовий до висадки!</button>
+    </div>
+  </div>
+</div>
+
+<!-- TACTICAL SUPPLY TERMINAL (BUY MENU) -->
+<div id="buyMenuModal" class="modal-backdrop hidden">
+  <div class="panel-card" style="max-width:780px;">
+    <div style="display:flex;justify-content:space-between;align-items:center;">
+      <div>
+        <div style="font-size:11px;font-weight:800;color:var(--t-gold);letter-spacing:1px;">ТЕРМІНАЛ ПОСТАЧАННЯ • КИЇВ BR</div>
+        <h2 style="margin:2px 0 0;">МАГАЗИН ЗБРОЇ ТА СПОРЯДЖЕННЯ</h2>
+      </div>
+      <div style="display:flex;align-items:center;gap:14px;">
+        <div style="font-size:22px;font-weight:900;color:#f6c85f;">$<span id="buyCashDisplay">400</span></div>
+        <button id="btnCloseBuy" class="btn btn-danger btn-sm">✕ Закрити [B]</button>
+      </div>
+    </div>
+    <div id="buyTimeStatus" style="font-size:12px;color:#8cc8ff;margin-top:4px;font-weight:700;"></div>
+    <div class="buy-grid" id="buyGrid"></div>
+  </div>
+</div>
+
+<!-- SCOREBOARD (TAB) -->
+<div id="scoreboardOverlay" class="hidden">
+  <div class="panel-card" style="max-width:760px;">
+    <div style="display:flex;justify-content:space-between;align-items:center;">
+      <h2 style="margin:0;">КИЇВ BR • ТАБЛИЦЯ БІЙЦІВ</h2>
+      <div id="sbRoundInfo" style="font-weight:800;color:var(--t-gold);"></div>
+    </div>
+    <table class="sb-table" id="sbTableAll"></table>
+  </div>
+</div>
+
+<!-- CONTROLS HELP -->
+<div id="controlsHelp" class="modal-backdrop hidden">
+  <div class="panel-card" style="max-width:560px;">
+    <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px;">
+      <h2 style="margin:0;">⌨️ КЕРУВАННЯ BATTLE ROYALE</h2>
+      <button id="btnCloseControls" class="btn btn-dark btn-sm">✕ Закрити</button>
+    </div>
+    <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;font-size:13px;">
+      <div><b>W A S D</b> — Рух / Керування човном</div>
+      <div><b>Миша + ЛКМ</b> — Приціл і стрільба</div>
+      <div><b>ПКМ</b> — Прицілювання / Зум AWP</div>
+      <div><b>E</b> — Підібрати зброю / Зіплайн / Човен / Стрибок</div>
+      <div><b>F</b> — Нитка з мосту / Тягнути пораненого</div>
+      <div><b>X</b> — Використати аптечку (+50 HP, 2.5с)</div>
+      <div><b>Q</b> — Швидка мітка на мапу команді!</div>
+      <div><b>B</b> — Термінал зброї (біля терміналу або старт)</div>
+      <div><b>Shift / Space</b> — Тихий крок / Стрибок</div>
+      <div><b>R</b> — Перезарядка</div>
+      <div><b>1 / 2 / 3</b> — Основна / Пістолет / Ніж</div>
+      <div><b>4 / 5 / 6</b> — Дим / Флешка / Граната HE</div>
+      <div><b>V</b> — Вид зверху [BETA]</div>
+      <div><b>Tab</b> — Таблиця учасників</div>
+    </div>
+  </div>
+</div>
+
+<!-- MATCH END (VICTORY ROYALE / ELIMINATED) -->
+<div id="matchEndModal" class="modal-backdrop hidden">
+  <div class="panel-card" style="max-width:580px;text-align:center;">
+    <div id="matchEndSub" style="font-size:14px;font-weight:800;color:var(--t-gold);letter-spacing:2px;">BATTLE ROYALE ЗАВЕРШЕНО</div>
+    <h1 id="matchEndTitle" style="font-size:38px;margin:8px 0;">ПЕРЕМОГА В КИЄВІ!</h1>
+    <div id="matchEndPlace" style="font-size:24px;font-weight:900;margin-bottom:10px;color:#5ce67a;"></div>
+    <div id="matchEndStats" style="font-size:14px;color:#bdd1e6;margin-bottom:20px;line-height:1.5;"></div>
+    <div style="display:flex;gap:12px;justify-content:center;">
+      <button id="btnPlayAgain" class="btn btn-gold">🔄 НОВИЙ МАТЧ</button>
+      <button id="btnBackToMain" class="btn btn-dark">🏠 ГОЛОВНЕ МЕНЮ</button>
+    </div>
+  </div>
+</div>
+
+<script>
+(() => {
+'use strict';
+
+// ============================================================
+// 1. CONSTANTS & BATTLE ROYALE KYIV CONFIG
+// ============================================================
+const WORLD_W = 3800;
+const WORLD_H = 1800;
+const LEFT_BANK_X = 760;
+const RIGHT_BANK_X = 3040; // Wide 2280px Dnipro river!
+
+const BRIDGE = {
+  x1: 740, x2: 3060,
+  y1: 810, y2: 990,
+  z: 75
+};
+
+const RECOVERY_BOAT = {
+  x: 1900, y: 900, z: 0, rx: 124, ry: 68,
+  hoistX: 1900, hoistY: 900
+};
+
+const ZIPLINES = [
+  { id: 'Z_N', name: 'Зіплайн Північ', x1: 650, y1: 300,  x2: 3150, y2: 300,  z: 96 },
+  { id: 'Z_S', name: 'Зіплайн Південь', x1: 650, y1: 1500, x2: 3150, y2: 1500, z: 96 }
+];
+
+// Wooden boat piers on both shores
+const PIERS = [
+  { id:'pier_LN', x: 725,  y: 380,  w: 95, h: 68, bank:'left' },
+  { id:'pier_LS', x: 725,  y: 1352, w: 95, h: 68, bank:'left' },
+  { id:'pier_RN', x: 2980, y: 380,  w: 95, h: 68, bank:'right' },
+  { id:'pier_RS', x: 2980, y: 1352, w: 95, h: 68, bank:'right' }
+];
+
+// Stealth bushes on Left & Right banks
+const BUSHES = [
+  { x: 430, y: 240,  r: 48 }, { x: 580, y: 480,  r: 46 }, { x: 420, y: 690,  r: 44 },
+  { x: 420, y: 1110, r: 44 }, { x: 580, y: 1320, r: 46 }, { x: 430, y: 1560, r: 48 },
+  { x: 3370,y: 240,  r: 48 }, { x: 3220,y: 480,  r: 46 }, { x: 3380,y: 690,  r: 44 },
+  { x: 3380,y: 1110, r: 44 }, { x: 3220,y: 1320, r: 46 }, { x: 3370,y: 1560, r: 48 }
+];
+
+// Tactical Supply Buy Terminals (for spending looted $ cash CS2/Valorant style!)
+const TERMINALS = [
+  { id:'term_L1', name:'Термінал Гідропарк', x: 300,  y: 540,  r: 55 },
+  { id:'term_L2', name:'Термінал Набережна', x: 300,  y: 1260, r: 55 },
+  { id:'term_R1', name:'Термінал Печерськ',  x: 3500, y: 540,  r: 55 },
+  { id:'term_R2', name:'Термінал Лавра',     x: 3500, y: 1260, r: 55 }
+];
+
+const TIMERS = {
+  PRE_DROP: 15.0,   // ~15 seconds drop selection
+  BRIDGE_MAX: 20.0, // max 20 seconds on bridge continuously
+  DOWNED_MAX: 40.0, // 40 seconds to pull to recovery boat in squads
+  HEAL_BOAT: 4.5,   // healing time on recovery boat
+  SHAKE_OFF: 3.0,   // 3.0 seconds shake-off after exiting water!
+  MEDKIT_USE: 2.5   // medkit channel time
+};
+
+const STORM_PHASES = [
+  { wait: 28, shrink: 22, r: 1450, dps: 3 },
+  { wait: 22, shrink: 20, r: 950,  dps: 7 },
+  { wait: 18, shrink: 18, r: 560,  dps: 12 },
+  { wait: 15, shrink: 16, r: 280,  dps: 18 },
+  { wait: 10, shrink: 15, r: 95,   dps: 28 }
+];
+
+const DROP_ZONES = [
+  { id:'drop_LN', name:'Гідропарк (Північ)',   x: 340,  y: 340 },
+  { id:'drop_LM', name:'Лівий міст (Вхід)',    x: 560,  y: 900 },
+  { id:'drop_LS', name:'Пляж (Південь)',       x: 340,  y: 1460 },
+  { id:'drop_RN', name:'Батьківщина-Мати',     x: 3460, y: 340 },
+  { id:'drop_RM', name:'Правий міст (Вхід)',   x: 3240, y: 900 },
+  { id:'drop_RS', name:'Печерськ (Південь)',   x: 3460, y: 1460 }
+];
+
+const WEAPONS = {
+  knife:  { id:'knife',  name:'Тактичний ніж',  slot:3, price:0,    dmg:42,  headDmg:90,  rof:0.42, mag:0,  res:0,   reload:0,   spread:0.02, moveSpread:0.02, range:68,  speed:0,    auto:false, knock:30,  color:'#cfd8e3', speedMult:1.15 },
+  pistol: { id:'pistol', name:'Glock / USP',    slot:2, price:0,    dmg:18,  headDmg:38,  rof:0.22, mag:14, res:56,  reload:1.4, spread:0.024,moveSpread:0.06, range:780, speed:1450, auto:false, knock:14,  color:'#909aa6', speedMult:1.0 },
+  deagle: { id:'deagle', name:'Cobalt Deagle',  slot:2, price:550,  dmg:44,  headDmg:95,  rof:0.38, mag:7,  res:35,  reload:1.7, spread:0.015,moveSpread:0.085,range:960, speed:1680, auto:false, knock:48,  color:'#2d8cff', speedMult:0.98 },
+  spas12: { id:'spas12', name:'Дробовик SPAS',  slot:1, price:1100, dmg:15,  headDmg:28,  rof:0.75, mag:8,  res:32,  reload:2.0, spread:0.12, moveSpread:0.14, range:440, speed:1350, auto:false, knock:40,  color:'#594a3c', speedMult:0.95, pellets:6 },
+  mp5:    { id:'mp5',    name:'MP5-SD',         slot:1, price:1250, dmg:17,  headDmg:38,  rof:0.095,mag:30, res:120, reload:1.9, spread:0.03, moveSpread:0.05, range:820, speed:1500, auto:true,  knock:10,  color:'#505b66', speedMult:0.97, silent:true },
+  ak47:   { id:'ak47',   name:'AK-47',          slot:1, price:2400, dmg:27,  headDmg:74,  rof:0.115,mag:30, res:90,  reload:2.1, spread:0.022,moveSpread:0.115,range:1120,speed:1750, auto:true,  knock:22,  color:'#b87638', speedMult:0.91 },
+  m4a1:   { id:'m4a1',   name:'M4A1-S',         slot:1, price:2600, dmg:25,  headDmg:66,  rof:0.102,mag:25, res:75,  reload:1.95,spread:0.016,moveSpread:0.085,range:1150,speed:1780, auto:true,  knock:18,  color:'#49535e', speedMult:0.92, silent:true },
+  awp:    { id:'awp',    name:'AWP Снайпер',    slot:1, price:4200, dmg:96,  headDmg:210, rof:1.4,  mag:5,  res:20,  reload:2.6, spread:0.004,moveSpread:0.22, range:1850,speed:2450, auto:false, knock:210, color:'#3e6142', speedMult:0.84, sniper:true }
+};
+
+const GEAR_SHOP = [
+  { id:'deagle', kind:'weapon', name:'Cobalt Deagle', price:550,  desc:'Синій Deagle! Високий урон та точність.' },
+  { id:'spas12', kind:'weapon', name:'Дробовик SPAS', price:1100, desc:'6 дробин за залп — смертельний на причалах та мості.' },
+  { id:'mp5',    kind:'weapon', name:'MP5-SD',        price:1250, desc:'Тихий ПП, висока точність у русі та з човнів.' },
+  { id:'ak47',   kind:'weapon', name:'AK-47',         price:2400, desc:'Потужний автомат для берегів та перестрілок.' },
+  { id:'m4a1',   kind:'weapon', name:'M4A1-S',        price:2600, desc:'Точна гвинтівка з глушником.' },
+  { id:'awp',    kind:'weapon', name:'AWP Снайпер',   price:4200, desc:'ПКМ = Зум. Збиває ворогів із мосту прямо у Дніпро!' },
+  { id:'armor',  kind:'armor',  name:'Кевлар + Шолом',price:650,  desc:'100 броні, поглинає 45% урону по тілу та голові.' },
+  { id:'medkit', kind:'medkit', name:'Аптечка (+50 HP)',price:350, desc:'[X] Відновлює 50 HP за 2.5с (макс 3 в сумці).' },
+  { id:'smoke',  kind:'nade',   name:'Димова граната',price:250,  desc:'[4] Густий дим на 14с, прикриває відхід.' },
+  { id:'flash',  kind:'nade',   name:'Світлошумова',  price:200,  desc:'[5] Сліпить ворогів, які дивляться на спалах.' },
+  { id:'he',     kind:'nade',   name:'Осколкова (HE)',price:300,  desc:'[6] Вибух до 75 урону + скидає з мосту в річку!' }
+];
+
+const SKINS = [
+  { id:'hamster', name:"Хом'як Клюсик",     sub:'Тактичний снайпер у кевларі', primary:'#e6a756', secondary:'#2b3036' },
+  { id:'skibidi', name:'Скібіді-Анонімус',  sub:'Порцеляновий хакер Гая Фокса', primary:'#eef3f7', secondary:'#22262b' },
+  { id:'cat',     name:'Кішка Сатвій',      sub:'Спецагент у сірому худі',     primary:'#8c5b3e', secondary:'#565f6b' },
+  { id:'fish',    name:'Карась Тактичний',  sub:'Дніпровський штурмовик',       primary:'#9eb3c2', secondary:'#476275' },
+  { id:'pirate',  name:'Пірат Міша',        sub:'Капітан штурмового човна',    primary:'#c73434', secondary:'#242024' }
+];
+
+const BOT_NAMES = ['Бочко','Клюсик','Сатвій','Вова','Фарсеи','Міша','Ярема','Тарас','Остап','Данило','Кіт-7','Сашко','Карась','Макс','Артем','Роман'];
+
+// Obstacles on Left Bank, Right Bank, Bridge Deck & River Pillars
+const OBSTACLES = [
+  // Left Bank
+  { x: 180, y: 630,  w: 58, h: 140, type:'concrete', layer:'land' },
+  { x: 180, y: 1030, w: 58, h: 140, type:'concrete', layer:'land' },
+  { x: 340, y: 400,  w: 62, h: 135, type:'sandbag',  layer:'land' },
+  { x: 340, y: 1265, w: 62, h: 135, type:'sandbag',  layer:'land' },
+  { x: 520, y: 580,  w: 56, h: 120, type:'concrete', layer:'land' },
+  { x: 520, y: 1100, w: 56, h: 120, type:'concrete', layer:'land' },
+  { x: 635, y: 200,  w: 54, h: 95,  type:'sandbag',  layer:'land' },
+  { x: 635, y: 1505, w: 54, h: 95,  type:'sandbag',  layer:'land' },
+  { x: 730, y: 520,  w: 24, h: 165, type:'parapet',  layer:'land' },
+  { x: 730, y: 1115, w: 24, h: 165, type:'parapet',  layer:'land' },
+
+  // Right Bank
+  { x: 3562, y: 630,  w: 58, h: 140, type:'concrete', layer:'land' },
+  { x: 3562, y: 1030, w: 58, h: 140, type:'concrete', layer:'land' },
+  { x: 3398, y: 400,  w: 62, h: 135, type:'sandbag',  layer:'land' },
+  { x: 3398, y: 1265, w: 62, h: 135, type:'sandbag',  layer:'land' },
+  { x: 3224, y: 580,  w: 56, h: 120, type:'concrete', layer:'land' },
+  { x: 3224, y: 1100, w: 56, h: 120, type:'concrete', layer:'land' },
+  { x: 3111, y: 200,  w: 54, h: 95,  type:'sandbag',  layer:'land' },
+  { x: 3111, y: 1505, w: 54, h: 95,  type:'sandbag',  layer:'land' },
+  { x: 3046, y: 520,  w: 24, h: 165, type:'parapet',  layer:'land' },
+  { x: 3046, y: 1115, w: 24, h: 165, type:'parapet',  layer:'land' },
+
+  // Bridge Cover
+  { x: 960,  y: 838, w: 46, h: 52, type:'sandbag', layer:'bridge' },
+  { x: 1240, y: 906, w: 46, h: 52, type:'sandbag', layer:'bridge' },
+  { x: 1540, y: 842, w: 54, h: 42, type:'steel',   layer:'bridge' },
+  { x: 1820, y: 835, w: 48, h: 44, type:'sandbag', layer:'bridge' },
+  { x: 1940, y: 920, w: 48, h: 44, type:'sandbag', layer:'bridge' },
+  { x: 2220, y: 912, w: 54, h: 42, type:'steel',   layer:'bridge' },
+  { x: 2520, y: 838, w: 46, h: 52, type:'sandbag', layer:'bridge' },
+  { x: 2800, y: 906, w: 46, h: 52, type:'sandbag', layer:'bridge' },
+
+  // Bridge Pillars in Water
+  { x: 1050, y: 822, w: 32, h: 22, type:'pillar', layer:'pillar' },
+  { x: 1050, y: 956, w: 32, h: 22, type:'pillar', layer:'pillar' },
+  { x: 1450, y: 822, w: 32, h: 22, type:'pillar', layer:'pillar' },
+  { x: 1450, y: 956, w: 32, h: 22, type:'pillar', layer:'pillar' },
+  { x: 1755, y: 822, w: 34, h: 22, type:'pillar', layer:'pillar' },
+  { x: 1755, y: 956, w: 34, h: 22, type:'pillar', layer:'pillar' },
+  { x: 2045, y: 822, w: 34, h: 22, type:'pillar', layer:'pillar' },
+  { x: 2045, y: 956, w: 34, h: 22, type:'pillar', layer:'pillar' },
+  { x: 2350, y: 822, w: 32, h: 22, type:'pillar', layer:'pillar' },
+  { x: 2350, y: 956, w: 32, h: 22, type:'pillar', layer:'pillar' },
+  { x: 2750, y: 822, w: 32, h: 22, type:'pillar', layer:'pillar' },
+  { x: 2750, y: 956, w: 32, h: 22, type:'pillar', layer:'pillar' }
+];
+
+const BRIDGE_RAILS = [
+  { x1: 760,  x2: 1010, y: 812 }, { x1: 1160, x2: 1430, y: 812 }, { x1: 1580, x2: 1840, y: 812 },
+  { x1: 1960, x2: 2210, y: 812 }, { x1: 2370, x2: 2630, y: 812 }, { x1: 2790, x2: 3040, y: 812 },
+  { x1: 760,  x2: 1010, y: 988 }, { x1: 1160, x2: 1430, y: 988 }, { x1: 1580, x2: 1840, y: 988 },
+  { x1: 1960, x2: 2210, y: 988 }, { x1: 2370, x2: 2630, y: 988 }, { x1: 2790, x2: 3040, y: 988 }
+];
+
+// ============================================================
+// 2. PROCEDURAL WEBAUDIO SOUND ENGINE
+// ============================================================
+const SFX = {
+  ctx: null,
+  muted: false,
+  init() {
+    if (!this.ctx && typeof window !== 'undefined') {
+      const AC = window.AudioContext || window.webkitAudioContext;
+      if (AC) this.ctx = new AC();
+    }
+    if (this.ctx && this.ctx.state === 'suspended') this.ctx.resume().catch(()=>{});
+  },
+  tone(freq, dur, type='sine', vol=0.14, freqEnd=null, delay=0) {
+    if (this.muted || !this.ctx) return;
+    const t = this.ctx.currentTime + delay;
+    const osc = this.ctx.createOscillator();
+    const gain = this.ctx.createGain();
+    osc.type = type;
+    osc.frequency.setValueAtTime(freq, t);
+    if (freqEnd) osc.frequency.exponentialRampToValueAtTime(Math.max(20, freqEnd), t + dur);
+    gain.gain.setValueAtTime(vol, t);
+    gain.gain.exponentialRampToValueAtTime(0.001, t + dur);
+    osc.connect(gain); gain.connect(this.ctx.destination);
+    osc.start(t); osc.stop(t + dur);
+  },
+  noise(dur, vol=0.18, filterFreq=1200, delay=0) {
+    if (this.muted || !this.ctx) return;
+    const t = this.ctx.currentTime + delay;
+    const len = Math.max(1, Math.floor(this.ctx.sampleRate * dur));
+    const buf = this.ctx.createBuffer(1, len, this.ctx.sampleRate);
+    const data = buf.getChannelData(0);
+    for (let i = 0; i < len; i++) data[i] = Math.random() * 2 - 1;
+    const src = this.ctx.createBufferSource();
+    src.buffer = buf;
+    const filt = this.ctx.createBiquadFilter();
+    filt.type = 'lowpass'; filt.frequency.setValueAtTime(filterFreq, t);
+    const gain = this.ctx.createGain();
+    gain.gain.setValueAtTime(vol, t);
+    gain.gain.exponentialRampToValueAtTime(0.001, t + dur);
+    src.connect(filt); filt.connect(gain); gain.connect(this.ctx.destination);
+    src.start(t);
+  },
+  shoot(wId, distFactor=1) {
+    if (distFactor <= 0.05) return;
+    const v = 0.22 * distFactor;
+    if (wId === 'awp') { this.noise(0.32, v*1.5, 2200); this.tone(180, 0.25, 'sawtooth', v, 42); }
+    else if (wId === 'spas12') { this.noise(0.24, v*1.4, 1500); this.tone(140, 0.2, 'sawtooth', v, 50); }
+    else if (wId === 'deagle') { this.noise(0.16, v*1.2, 2600); this.tone(260, 0.14, 'triangle', v, 70); }
+    else if (wId === 'ak47') { this.noise(0.12, v, 2400); this.tone(210, 0.1, 'sawtooth', v*0.8, 65); }
+    else if (wId === 'm4a1' || wId === 'mp5') { this.noise(0.08, v*0.6, 1200); this.tone(320, 0.06, 'sine', v*0.45, 110); }
+    else { this.noise(0.09, v*0.8, 2000); this.tone(290, 0.07, 'triangle', v*0.6, 95); }
+  },
+  headshot() { this.tone(1450, 0.09, 'triangle', 0.22, 900); this.tone(2200, 0.06, 'sine', 0.16, 1700); },
+  hit() { this.tone(520, 0.05, 'square', 0.08, 280); },
+  splash() { this.noise(0.38, 0.24, 950); this.tone(180, 0.2, 'sine', 0.12, 75); },
+  shake() { this.noise(0.16, 0.1, 1600); },
+  zipline() { this.tone(420, 0.25, 'sawtooth', 0.07, 840); },
+  rope() { this.tone(620, 0.18, 'sine', 0.14, 1280); },
+  ping() { this.tone(1100, 0.08, 'sine', 0.16); this.tone(1520, 0.12, 'sine', 0.14, 1520, 0.07); },
+  loot() { this.tone(540, 0.08, 'triangle', 0.14); this.tone(820, 0.12, 'triangle', 0.14, 1020, 0.06); },
+  explosion() { this.noise(0.9, 0.45, 550); this.tone(110, 0.75, 'sawtooth', 0.35, 28); },
+  countdown(go=false) { this.tone(go ? 880 : 440, go ? 0.35 : 0.15, 'triangle', 0.2, go ? 1100 : 420); }
+};
+
+// ============================================================
+// 3. CUSTOM SKIN ART RENDERER (5 SKINS PRESERVED 1-TO-1)
+// ============================================================
+function drawSkinPortrait(ctx, skinId, cx, cy, r, animT=0) {
+  ctx.save();
+  ctx.translate(cx, cy);
+  const bob = Math.sin(animT * 3) * (r * 0.03);
+  ctx.translate(0, bob);
+
+  if (skinId === 'hamster') {
+    ctx.fillStyle = '#d98f3f';
+    ctx.beginPath(); ctx.arc(-r*0.58, -r*0.58, r*0.24, 0, Math.PI*2); ctx.fill();
+    ctx.beginPath(); ctx.arc( r*0.58, -r*0.58, r*0.24, 0, Math.PI*2); ctx.fill();
+    ctx.fillStyle = '#f2b1a8';
+    ctx.beginPath(); ctx.arc(-r*0.58, -r*0.58, r*0.13, 0, Math.PI*2); ctx.fill();
+    ctx.beginPath(); ctx.arc( r*0.58, -r*0.58, r*0.13, 0, Math.PI*2); ctx.fill();
+    ctx.fillStyle = '#252a30';
+    ctx.beginPath(); ctx.roundRect(-r*0.78, r*0.28, r*1.56, r*0.72, r*0.22); ctx.fill();
+    ctx.fillStyle = '#3b434d';
+    ctx.fillRect(-r*0.55, r*0.42, r*0.32, r*0.4);
+    ctx.fillRect( r*0.23, r*0.42, r*0.32, r*0.4);
+    ctx.fillStyle = '#e59d45';
+    ctx.beginPath(); ctx.ellipse(0, -r*0.04, r*0.72, r*0.64, 0, 0, Math.PI*2); ctx.fill();
+    ctx.fillStyle = '#fff5e6';
+    ctx.beginPath(); ctx.ellipse(-r*0.32, r*0.14, r*0.34, r*0.26, 0, 0, Math.PI*2); ctx.fill();
+    ctx.beginPath(); ctx.ellipse( r*0.32, r*0.14, r*0.34, r*0.26, 0, 0, Math.PI*2); ctx.fill();
+    ctx.beginPath(); ctx.ellipse(0, r*0.22, r*0.3, r*0.2, 0, 0, Math.PI*2); ctx.fill();
+    ctx.fillStyle = '#111';
+    ctx.beginPath(); ctx.arc(-r*0.28, -r*0.12, r*0.12, 0, Math.PI*2); ctx.fill();
+    ctx.beginPath(); ctx.arc( r*0.28, -r*0.12, r*0.12, 0, Math.PI*2); ctx.fill();
+    ctx.fillStyle = '#fff';
+    ctx.beginPath(); ctx.arc(-r*0.31, -r*0.16, r*0.045, 0, Math.PI*2); ctx.fill();
+    ctx.beginPath(); ctx.arc( r*0.25, -r*0.16, r*0.045, 0, Math.PI*2); ctx.fill();
+    ctx.fillStyle = '#e87c82';
+    ctx.beginPath(); ctx.ellipse(0, r*0.05, r*0.1, r*0.07, 0, 0, Math.PI*2); ctx.fill();
+    ctx.strokeStyle = 'rgba(70,45,25,0.45)'; ctx.lineWidth = Math.max(1, r*0.03);
+    ctx.beginPath();
+    ctx.moveTo(-r*0.2, r*0.1); ctx.lineTo(-r*0.62, r*0.05);
+    ctx.moveTo(-r*0.2, r*0.16); ctx.lineTo(-r*0.62, r*0.2);
+    ctx.moveTo( r*0.2, r*0.1); ctx.lineTo( r*0.62, r*0.05);
+    ctx.moveTo( r*0.2, r*0.16); ctx.lineTo( r*0.62, r*0.2);
+    ctx.stroke();
+  } else if (skinId === 'skibidi') {
+    ctx.fillStyle = '#dce4ec';
+    ctx.beginPath(); ctx.roundRect(-r*0.62, -r*0.62, r*1.24, r*0.72, r*0.14); ctx.fill();
+    ctx.fillStyle = '#f7fafc';
+    ctx.beginPath(); ctx.ellipse(0, r*0.52, r*0.68, r*0.38, 0, 0, Math.PI*2); ctx.fill();
+    ctx.strokeStyle = '#aeb9c4'; ctx.lineWidth = Math.max(1.5, r*0.05); ctx.stroke();
+    ctx.fillStyle = '#d49a80';
+    ctx.fillRect(-r*0.16, r*0.12, r*0.32, r*0.42);
+    ctx.fillStyle = '#f8f8fa';
+    ctx.beginPath(); ctx.ellipse(0, -r*0.16, r*0.44, r*0.52, 0, 0, Math.PI*2); ctx.fill();
+    ctx.strokeStyle = '#25282c'; ctx.lineWidth = Math.max(1.2, r*0.04); ctx.stroke();
+    ctx.fillStyle = 'rgba(230,115,125,0.45)';
+    ctx.beginPath(); ctx.arc(-r*0.24, -r*0.02, r*0.09, 0, Math.PI*2); ctx.fill();
+    ctx.beginPath(); ctx.arc( r*0.24, -r*0.02, r*0.09, 0, Math.PI*2); ctx.fill();
+    ctx.strokeStyle = '#181a1d'; ctx.lineWidth = Math.max(1.6, r*0.065);
+    ctx.beginPath();
+    ctx.moveTo(-r*0.32, -r*0.26); ctx.quadraticCurveTo(-r*0.18, -r*0.36, -r*0.06, -r*0.26);
+    ctx.moveTo( r*0.06, -r*0.26); ctx.quadraticCurveTo( r*0.18, -r*0.36,  r*0.32, -r*0.26);
+    ctx.stroke();
+    ctx.fillStyle = '#15171a';
+    ctx.beginPath(); ctx.ellipse(-r*0.18, -r*0.18, r*0.08, r*0.05, 0, 0, Math.PI*2); ctx.fill();
+    ctx.beginPath(); ctx.ellipse( r*0.18, -r*0.18, r*0.08, r*0.05, 0, 0, Math.PI*2); ctx.fill();
+    ctx.beginPath();
+    ctx.moveTo(0, r*0.04); ctx.quadraticCurveTo(-r*0.2, r*0.11, -r*0.3, -r*0.02);
+    ctx.moveTo(0, r*0.04); ctx.quadraticCurveTo( r*0.2, r*0.11,  r*0.3, -r*0.02);
+    ctx.stroke();
+    ctx.fillStyle = '#15171a';
+    ctx.beginPath();
+    ctx.moveTo(-r*0.06, r*0.17); ctx.lineTo(r*0.06, r*0.17); ctx.lineTo(0, r*0.34); ctx.closePath(); ctx.fill();
+  } else if (skinId === 'cat') {
+    ctx.fillStyle = '#535b66';
+    ctx.beginPath(); ctx.roundRect(-r*0.74, r*0.22, r*1.48, r*0.76, r*0.24); ctx.fill();
+    ctx.fillStyle = '#364435';
+    ctx.fillRect(-r*0.44, r*0.34, r*0.88, r*0.62);
+    ctx.fillStyle = '#754930';
+    ctx.beginPath(); ctx.moveTo(-r*0.56, -r*0.15); ctx.lineTo(-r*0.66, -r*0.82); ctx.lineTo(-r*0.14, -r*0.46); ctx.closePath(); ctx.fill();
+    ctx.beginPath(); ctx.moveTo( r*0.56, -r*0.15); ctx.lineTo( r*0.66, -r*0.82); ctx.lineTo( r*0.14, -r*0.46); ctx.closePath(); ctx.fill();
+    ctx.fillStyle = '#d4958a';
+    ctx.beginPath(); ctx.moveTo(-r*0.5, -r*0.24); ctx.lineTo(-r*0.57, -r*0.68); ctx.lineTo(-r*0.22, -r*0.42); ctx.closePath(); ctx.fill();
+    ctx.beginPath(); ctx.moveTo( r*0.5, -r*0.24); ctx.lineTo( r*0.57, -r*0.68); ctx.lineTo( r*0.22, -r*0.42); ctx.closePath(); ctx.fill();
+    ctx.fillStyle = '#8b5a3c';
+    ctx.beginPath(); ctx.ellipse(0, -r*0.06, r*0.58, r*0.52, 0, 0, Math.PI*2); ctx.fill();
+    ctx.fillStyle = '#e5ccb8';
+    ctx.beginPath(); ctx.ellipse(0, r*0.12, r*0.32, r*0.22, 0, 0, Math.PI*2); ctx.fill();
+    ctx.fillStyle = '#8be85b';
+    ctx.beginPath(); ctx.ellipse(-r*0.22, -r*0.12, r*0.11, r*0.08, -0.15, 0, Math.PI*2); ctx.fill();
+    ctx.beginPath(); ctx.ellipse( r*0.22, -r*0.12, r*0.11, r*0.08,  0.15, 0, Math.PI*2); ctx.fill();
+    ctx.fillStyle = '#111';
+    ctx.beginPath(); ctx.ellipse(-r*0.22, -r*0.12, r*0.04, r*0.07, 0, 0, Math.PI*2); ctx.fill();
+    ctx.beginPath(); ctx.ellipse( r*0.22, -r*0.12, r*0.04, r*0.07, 0, 0, Math.PI*2); ctx.fill();
+    ctx.fillStyle = '#d96b75';
+    ctx.beginPath(); ctx.moveTo(-r*0.07, r*0.02); ctx.lineTo(r*0.07, r*0.02); ctx.lineTo(0, r*0.09); ctx.closePath(); ctx.fill();
+  } else if (skinId === 'fish') {
+    ctx.fillStyle = '#536878';
+    ctx.beginPath();
+    ctx.moveTo(-r*0.2, -r*0.45); ctx.lineTo(r*0.1, -r*0.82); ctx.lineTo(r*0.4, -r*0.52);
+    ctx.lineTo(r*0.65, -r*0.72); ctx.lineTo(r*0.55, -r*0.25); ctx.closePath(); ctx.fill();
+    ctx.fillStyle = '#62798a';
+    ctx.beginPath(); ctx.moveTo(r*0.48, 0); ctx.lineTo(r*0.9, -r*0.36); ctx.lineTo(r*0.86, r*0.36); ctx.closePath(); ctx.fill();
+    const grad = ctx.createLinearGradient(0, -r*0.5, 0, r*0.5);
+    grad.addColorStop(0, '#5a7080'); grad.addColorStop(0.5, '#c4d2dc'); grad.addColorStop(1, '#7a8c99');
+    ctx.fillStyle = grad;
+    ctx.beginPath(); ctx.ellipse(-r*0.06, 0, r*0.68, r*0.46, 0, 0, Math.PI*2); ctx.fill();
+    ctx.strokeStyle = '#3d4f5c'; ctx.lineWidth = Math.max(1.2, r*0.04); ctx.stroke();
+    ctx.fillStyle = '#fff';
+    ctx.beginPath(); ctx.arc(-r*0.34, -r*0.12, r*0.18, 0, Math.PI*2); ctx.fill();
+    ctx.fillStyle = '#111';
+    ctx.beginPath(); ctx.arc(-r*0.36, -r*0.12, r*0.09, 0, Math.PI*2); ctx.fill();
+    ctx.fillStyle = '#fff';
+    ctx.beginPath(); ctx.arc(-r*0.39, -r*0.15, r*0.035, 0, Math.PI*2); ctx.fill();
+    ctx.fillStyle = '#732828';
+    ctx.beginPath(); ctx.ellipse(-r*0.54, r*0.16, r*0.18, r*0.11, -0.2, 0, Math.PI*2); ctx.fill();
+    ctx.strokeStyle = '#252b30'; ctx.lineWidth = Math.max(2, r*0.09);
+    ctx.beginPath(); ctx.moveTo(-r*0.05, -r*0.4); ctx.lineTo(-r*0.05, r*0.4); ctx.stroke();
+  } else {
+    ctx.fillStyle = '#b32828';
+    ctx.beginPath(); ctx.roundRect(-r*0.76, r*0.2, r*1.52, r*0.78, r*0.22); ctx.fill();
+    ctx.fillStyle = '#f2f2f2';
+    ctx.beginPath(); ctx.moveTo(-r*0.18, r*0.24); ctx.lineTo(r*0.18, r*0.24); ctx.lineTo(0, r*0.68); ctx.closePath(); ctx.fill();
+    ctx.strokeStyle = '#e6b34d'; ctx.lineWidth = Math.max(1.5, r*0.05);
+    ctx.strokeRect(-r*0.52, r*0.38, r*0.2, r*0.45);
+    ctx.strokeRect( r*0.32, r*0.38, r*0.2, r*0.45);
+    ctx.fillStyle = '#e8b48e';
+    ctx.beginPath(); ctx.ellipse(0, -r*0.02, r*0.46, r*0.48, 0, 0, Math.PI*2); ctx.fill();
+    ctx.strokeStyle = '#181818'; ctx.lineWidth = Math.max(1.4, r*0.05);
+    ctx.beginPath(); ctx.moveTo(-r*0.44, -r*0.2); ctx.lineTo(r*0.42, -r*0.05); ctx.stroke();
+    ctx.fillStyle = '#181818';
+    ctx.beginPath(); ctx.arc(r*0.18, -r*0.1, r*0.12, 0, Math.PI*2); ctx.fill();
+    ctx.fillStyle = '#111';
+    ctx.beginPath(); ctx.arc(-r*0.18, -r*0.1, r*0.06, 0, Math.PI*2); ctx.fill();
+    ctx.fillStyle = '#1f1612';
+    ctx.beginPath();
+    ctx.ellipse(-r*0.14, r*0.12, r*0.18, r*0.07, -0.25, 0, Math.PI*2);
+    ctx.ellipse( r*0.14, r*0.12, r*0.18, r*0.07,  0.25, 0, Math.PI*2);
+    ctx.fill();
+    ctx.fillStyle = '#222226';
+    ctx.beginPath();
+    ctx.moveTo(-r*0.84, -r*0.26);
+    ctx.quadraticCurveTo(0, -r*0.98, r*0.84, -r*0.26);
+    ctx.quadraticCurveTo(0, -r*0.16, -r*0.84, -r*0.26);
+    ctx.fill();
+    ctx.strokeStyle = '#d9b25f'; ctx.lineWidth = Math.max(1.2, r*0.04); ctx.stroke();
+    ctx.fillStyle = '#f2f2f2';
+    ctx.beginPath(); ctx.arc(0, -r*0.48, r*0.12, 0, Math.PI*2); ctx.fill();
+  }
+  ctx.restore();
+}
+
+function drawWeaponIcon(ctx, wId, w, h) {
+  ctx.clearRect(0, 0, w, h);
+  ctx.save();
+  ctx.translate(w*0.5, h*0.52);
+  if (wId === 'deagle') {
+    const grad = ctx.createLinearGradient(-34, -12, 36, 8);
+    grad.addColorStop(0, '#164b8a'); grad.addColorStop(0.5, '#3da2ff'); grad.addColorStop(1, '#12396e');
+    ctx.fillStyle = grad;
+    ctx.beginPath(); ctx.roundRect(-28, -12, 62, 13, 3); ctx.fill();
+    ctx.fillStyle = '#1b2026';
+    ctx.beginPath(); ctx.roundRect(-26, 0, 16, 18, 3); ctx.fill();
+    ctx.fillStyle = '#75d8ff';
+    ctx.fillRect(-16, -9, 10, 4); ctx.fillRect(10, -8, 12, 3);
+  } else if (wId === 'spas12') {
+    ctx.fillStyle = '#3a322c'; ctx.fillRect(-40, -5, 58, 10);
+    ctx.fillStyle = '#202428'; ctx.fillRect(16, -4, 28, 6);
+    ctx.fillStyle = '#755336'; ctx.fillRect(-44, 0, 16, 12);
+  } else if (wId === 'awp') {
+    ctx.fillStyle = '#3e6344'; ctx.fillRect(-42, -3, 68, 8);
+    ctx.fillStyle = '#1c2226'; ctx.fillRect(10, -2, 38, 4);
+    ctx.fillRect(-14, -11, 28, 6); ctx.fillRect(-46, -2, 14, 12);
+  } else if (wId === 'ak47') {
+    ctx.fillStyle = '#a86932'; ctx.fillRect(-40, -2, 22, 8);
+    ctx.fillStyle = '#252a30'; ctx.fillRect(-18, -4, 48, 7); ctx.fillRect(28, -2, 18, 3);
+    ctx.beginPath(); ctx.moveTo(-2, 3); ctx.quadraticCurveTo(4, 16, 12, 15); ctx.lineTo(15, 11); ctx.lineTo(6, 3); ctx.fill();
+  } else if (wId === 'm4a1') {
+    ctx.fillStyle = '#38404a'; ctx.fillRect(-42, -3, 66, 7);
+    ctx.fillStyle = '#1c2024'; ctx.fillRect(24, -4, 24, 9); ctx.fillRect(-2, 4, 8, 12);
+  } else if (wId === 'mp5') {
+    ctx.fillStyle = '#2c333b'; ctx.fillRect(-30, -4, 48, 8);
+    ctx.fillStyle = '#191d22'; ctx.fillRect(18, -4, 20, 8); ctx.fillRect(-2, 4, 7, 13);
+  } else if (wId === 'knife') {
+    ctx.fillStyle = '#b9c6d4';
+    ctx.beginPath(); ctx.moveTo(-10, -4); ctx.lineTo(30, -2); ctx.lineTo(18, 5); ctx.lineTo(-10, 4); ctx.closePath(); ctx.fill();
+    ctx.fillStyle = '#25292e'; ctx.fillRect(-30, -4, 20, 8);
+  } else {
+    ctx.fillStyle = '#626c78'; ctx.fillRect(-22, -9, 44, 10);
+    ctx.fillStyle = '#25292e'; ctx.fillRect(-20, 1, 13, 14);
+  }
+  ctx.restore();
+}
+
+const SKIN_AVATAR_URLS = {};
+function buildAvatarCache() {
+  if (typeof document === 'undefined') return;
+  for (const sk of SKINS) {
+    const c = document.createElement('canvas');
+    c.width = 80; c.height = 80;
+    const cx = c.getContext('2d');
+    const g = cx.createLinearGradient(0, 0, 80, 80);
+    g.addColorStop(0, '#2c3d52'); g.addColorStop(1, '#121922');
+    cx.fillStyle = g; cx.fillRect(0, 0, 80, 80);
+    drawSkinPortrait(cx, sk.id, 40, 44, 30, 0);
+    SKIN_AVATAR_URLS[sk.id] = c.toDataURL();
+  }
+}
+
+// ============================================================
+// 4. SIMULATION ENGINE (BATTLE ROYALE + KYIV MECHANICS)
+// ============================================================
+function clamp(v, a, b) { return v < a ? a : (v > b ? b : v); }
+function dist2D(x1, y1, x2, y2) { return Math.hypot(x2 - x1, y2 - y1); }
+function angleDiff(a, b) {
+  let d = b - a;
+  while (d > Math.PI) d -= Math.PI * 2;
+  while (d < -Math.PI) d += Math.PI * 2;
+  return d;
+}
+
+function isOnPier(x, y) {
+  for (const pr of PIERS) {
+    if (x >= pr.x && x <= pr.x + pr.w && y >= pr.y && y <= pr.y + pr.h) return pr;
+  }
+  return null;
+}
+
+function isInBush(x, y, z) {
+  if (z >= 40) return false;
+  for (const b of BUSHES) if (dist2D(x, y, b.x, b.y) < b.r) return true;
+  return false;
+}
+
+function resolveCircleRect(ent, rx, ry, rw, rh, cr) {
+  const nx = clamp(ent.x, rx, rx + rw);
+  const ny = clamp(ent.y, ry, ry + rh);
+  const dx = ent.x - nx, dy = ent.y - ny;
+  const d2 = dx*dx + dy*dy;
+  if (d2 < cr*cr) {
+    const d = Math.sqrt(d2);
+    if (d > 0.001) {
+      const push = cr - d;
+      ent.x += (dx / d) * push;
+      ent.y += (dy / d) * push;
+    } else {
+      const dl = Math.abs(ent.x - rx), dr = Math.abs(rx + rw - ent.x);
+      const dt = Math.abs(ent.y - ry), db = Math.abs(ry + rh - ent.y);
+      const m = Math.min(dl, dr, dt, db);
+      if (m === dl) ent.x = rx - cr;
+      else if (m === dr) ent.x = rx + rw + cr;
+      else if (m === dt) ent.y = ry - cr;
+      else ent.y = ry + rh + cr;
+    }
+  }
+}
+
+function segmentIntersectsRect(x1, y1, x2, y2, rx, ry, rw, rh) {
+  let t0 = 0, t1 = 1;
+  const dx = x2 - x1, dy = y2 - y1;
+  const p = [-dx, dx, -dy, dy];
+  const q = [x1 - rx, rx + rw - x1, y1 - ry, ry + rh - y1];
+  for (let i = 0; i < 4; i++) {
+    if (Math.abs(p[i]) < 1e-8) {
+      if (q[i] < 0) return false;
+    } else {
+      const t = q[i] / p[i];
+      if (p[i] < 0) { if (t > t1) return false; if (t > t0) t0 = t; }
+      else          { if (t < t0) return false; if (t < t1) t1 = t; }
+    }
+  }
+  return t0 <= t1;
+}
+
+function generateLootItems() {
+  const loot = [];
+  let lid = 1;
+  const addLoot = (x, y, z, kind, itemId, label, amount=1) => {
+    loot.push({ id:'l_'+(lid++), x, y, z, kind, itemId, label, amount });
+  };
+  const primaryPool = ['spas12','mp5','ak47','m4a1','awp'];
+  const bankSpots = [
+    // Left Bank
+    [210, 260], [340, 320], [520, 230], [270, 500], [450, 560], [630, 400],
+    [160, 880], [480, 880], [630, 740], [630, 1060], [270, 1280], [450, 1240],
+    [210, 1540], [340, 1480], [520, 1570], [630, 1400], [740, 410], [740, 1385],
+    // Right Bank
+    [3590, 260], [3460, 320], [3280, 230], [3530, 500], [3350, 560], [3170, 400],
+    [3640, 880], [3320, 880], [3170, 740], [3170, 1060], [3530, 1280], [3350, 1240],
+    [3590, 1540], [3460, 1480], [3280, 1570], [3170, 1400], [3060, 410], [3060, 1385]
+  ];
+
+  bankSpots.forEach(([bx, by], i) => {
+    const wId = primaryPool[i % primaryPool.length];
+    addLoot(bx, by, 0, 'weapon', wId, WEAPONS[wId].name);
+    if (i % 2 === 0) addLoot(bx + 26, by + 16, 0, 'armor', 'armor', 'Броня +50', 50);
+    if (i % 3 === 0) addLoot(bx - 22, by + 18, 0, 'medkit', 'medkit', 'Аптечка', 1);
+    if (i % 4 === 1) addLoot(bx + 18, by - 22, 0, 'weapon', 'deagle', 'Cobalt Deagle');
+    if (i % 3 === 2) addLoot(bx - 16, by - 20, 0, 'nade', ['smoke','flash','he'][i%3], ['Дим','Флеш','HE'][i%3]);
+    addLoot(bx, by + 28, 0, 'cash', 'cash', '$350', 350);
+  });
+
+  // High-tier Bridge Loot (risky 20s bridge rule!)
+  const bridgeSpots = [
+    [940, 895, 'ak47'], [1260, 885, 'm4a1'], [1620, 910, 'awp'],
+    [1900, 885, 'armor'], [2180, 905, 'm4a1'], [2540, 895, 'ak47'], [2820, 895, 'spas12']
+  ];
+  bridgeSpots.forEach(([bx, by, id]) => {
+    if (id === 'armor') {
+      addLoot(bx, by, BRIDGE.z, 'armor', 'armor', 'Кевлар +100', 100);
+      addLoot(bx + 28, by, BRIDGE.z, 'medkit', 'medkit', 'Аптечка', 1);
+    } else {
+      addLoot(bx, by, BRIDGE.z, 'weapon', id, WEAPONS[id].name);
+      addLoot(bx + 24, by, BRIDGE.z, 'cash', 'cash', '$500', 500);
+    }
+  });
+
+  // Recovery boat supplies
+  addLoot(RECOVERY_BOAT.x - 32, RECOVERY_BOAT.y + 10, 0, 'medkit', 'medkit', 'Аптечка', 1);
+  addLoot(RECOVERY_BOAT.x + 32, RECOVERY_BOAT.y - 10, 0, 'nade', 'smoke', 'Дим', 1);
+
+  return loot;
+}
+
+function createMatchState(participants, brMode) {
+  const players = participants.map((p, idx) => ({
+    id: p.id,
+    name: p.name,
+    team: brMode === 'solo' ? ('S_' + p.id) : (p.team || ('SQ' + (Math.floor(idx/2)+1))),
+    teamLabel: brMode === 'solo' ? p.name : (p.teamLabel || ('Загін ' + (p.team || (Math.floor(idx/2)+1)))),
+    isBot: !!p.isBot,
+    skin: p.skin || SKINS[idx % SKINS.length].id,
+    peerId: p.peerId || null,
+    kills: 0, deaths: 0, placement: participants.length,
+    cash: 400,
+    armor: 0,
+    medkits: 1,
+    medTimer: 0,
+    primary: null,
+    pistol: 'pistol',
+    activeSlot: 2,
+    ammo: {
+      pistol: { mag: WEAPONS.pistol.mag, res: WEAPONS.pistol.res },
+      deagle: { mag: WEAPONS.deagle.mag, res: WEAPONS.deagle.res },
+      spas12: { mag: WEAPONS.spas12.mag, res: WEAPONS.spas12.res },
+      mp5:    { mag: WEAPONS.mp5.mag,    res: WEAPONS.mp5.res },
+      ak47:   { mag: WEAPONS.ak47.mag,   res: WEAPONS.ak47.res },
+      m4a1:   { mag: WEAPONS.m4a1.mag,   res: WEAPONS.m4a1.res },
+      awp:    { mag: WEAPONS.awp.mag,    res: WEAPONS.awp.res }
+    },
+    nades: { smoke: 0, flash: 0, he: 0 },
+    dropX: DROP_ZONES[idx % DROP_ZONES.length].x,
+    dropY: DROP_ZONES[idx % DROP_ZONES.length].y,
+    dropReady: !!p.isBot,
+    x: 400, y: 900, z: 0, vx: 0, vy: 0, vz: 0,
+    aim: 0,
+    hp: 100, maxHp: 100,
+    state: 'alive',
+    onBridge: false,
+    bridgeTimer: TIMERS.BRIDGE_MAX,
+    inWater: false,
+    inBush: false,
+    shakeTimer: 0,
+    downedTimer: TIMERS.DOWNED_MAX,
+    draggedBy: null,
+    carryingId: null,
+    healingOnBoat: false,
+    healProgress: 0,
+    boatId: null,
+    boatCooldown: 0,
+    zipline: null,
+    ropePull: null,
+    jumpTimer: 0,
+    dropChute: 0,
+    fireCd: 0,
+    reloadTimer: 0,
+    flashBlind: 0,
+    scoped: false,
+    walk: false,
+    input: { mx:0, my:0, aim:0, shoot:false, scope:false, walk:false, e:false, f:false, jump:false },
+    ai: { timer:0, burstTimer:0, burstPause:0, strafeDir:1, stuckTimer:0, lastX:0, lastY:0, flankSide:(idx%2?1:-1) }
+  }));
+
+  // Pick a final storm center near river/bridge so end-game forces dynamic crossing!
+  const finalCx = 1400 + Math.random() * 1000;
+  const finalCy = 550 + Math.random() * 700;
+
+  return {
+    brMode, // 'solo' | 'squad'
+    phase: 'predrop', // predrop -> live -> matchend
+    preDropTimer: TIMERS.PRE_DROP,
+    matchTime: 0,
+    winnerTeam: null,
+    winnerName: '',
+    storm: {
+      phaseIdx: 0,
+      shrinking: false,
+      timer: STORM_PHASES[0].wait,
+      cx: WORLD_W * 0.5,
+      cy: WORLD_H * 0.5,
+      r: 2300,
+      startCx: WORLD_W * 0.5,
+      startCy: WORLD_H * 0.5,
+      startR: 2300,
+      nextCx: clamp(finalCx + (Math.random()-0.5)*350, 700, 3100),
+      nextCy: clamp(finalCy + (Math.random()-0.5)*250, 420, 1380),
+      nextR: STORM_PHASES[0].r,
+      finalCx,
+      finalCy,
+      dps: STORM_PHASES[0].dps
+    },
+    players,
+    boats: [
+      { id:'boat_LN', x: 840,  y: 414,  vx:0, vy:0, angle: 0,       driverId:null },
+      { id:'boat_LS', x: 840,  y: 1386, vx:0, vy:0, angle: 0,       driverId:null },
+      { id:'boat_RN', x: 2960, y: 414,  vx:0, vy:0, angle: Math.PI, driverId:null },
+      { id:'boat_RS', x: 2960, y: 1386, vx:0, vy:0, angle: Math.PI, driverId:null },
+      { id:'boat_MN', x: 1820, y: 310,  vx:0, vy:0, angle: 0,       driverId:null },
+      { id:'boat_MS', x: 1980, y: 1490, vx:0, vy:0, angle: Math.PI, driverId:null }
+    ],
+    loot: generateLootItems(),
+    pings: [],
+    bullets: [],
+    nades: [],
+    smokes: [],
+    particles: [],
+    shells: [],
+    ropes: [],
+    killfeed: [],
+    events: []
+  };
+}
+
+function getActiveWeaponId(pl) {
+  if (pl.activeSlot === 1 && pl.primary) return pl.primary;
+  if (pl.activeSlot === 2) return pl.pistol || 'pistol';
+  return 'knife';
+}
+function getActiveWeapon(pl) {
+  return WEAPONS[getActiveWeaponId(pl)] || WEAPONS.pistol;
+}
+
+function hasLineOfSight(state, x1, y1, z1, x2, y2, z2, ignoreSmoke=false) {
+  const highLayer = (z1 >= 45 && z2 >= 45);
+  for (const ob of OBSTACLES) {
+    if (ob.layer === 'bridge' && !highLayer && z1 < 45 && z2 < 45) continue;
+    if (ob.layer === 'pillar' && z1 >= 45 && z2 >= 45) continue;
+    if (ob.layer === 'land' && (z1 >= 55 && z2 >= 55)) continue;
+    if (segmentIntersectsRect(x1, y1, x2, y2, ob.x, ob.y, ob.w, ob.h)) return false;
+  }
+  if (!ignoreSmoke) {
+    for (const sm of state.smokes) {
+      const dx = x2 - x1, dy = y2 - y1;
+      const len2 = dx*dx + dy*dy;
+      if (len2 < 1) continue;
+      const t = clamp(((sm.x - x1)*dx + (sm.y - y1)*dy) / len2, 0, 1);
+      const px = x1 + t*dx, py = y1 + t*dy;
+      if (dist2D(px, py, sm.x, sm.y) < sm.r * 0.85) return false;
+    }
+  }
+  return true;
+}
+
+function finalizeDropLaunch(state) {
+  state.phase = 'live';
+  // Assign smart bot drop zones spread across both banks
+  state.players.forEach((p, idx) => {
+    if (p.isBot) {
+      const dz = DROP_ZONES[idx % DROP_ZONES.length];
+      p.dropX = dz.x + (Math.random()-0.5)*150;
+      p.dropY = dz.y + (Math.random()-0.5)*180;
+    }
+    p.x = clamp(p.dropX, 70, WORLD_W - 70);
+    p.y = clamp(p.dropY, 70, WORLD_H - 70);
+    // Avoid spawning directly inside deep river unless intended; clamp to nearest bank or bridge if clicked on water
+    if (p.x > LEFT_BANK_X - 15 && p.x < RIGHT_BANK_X + 15) {
+      if (Math.abs(p.y - 900) < 110) {
+        p.onBridge = true; p.z = BRIDGE.z; p.y = 900;
+      } else {
+        p.x = p.x < 1900 ? LEFT_BANK_X - 45 : RIGHT_BANK_X + 45;
+        p.z = 0;
+      }
+    }
+    p.dropChute = 1.0; // 1s parachute landing!
+    p.aim = p.x < 1900 ? 0 : Math.PI;
+  });
+  state.events.push({ type:'banner', text:'ВИСАДКА ПОЧАЛАСЬ! ЛУТАЙТЕ ЗБРОЮ ТА БЕРЕЖІТЬСЯ ШТОРМУ!' });
+}
+
+function isNearTerminal(pl) {
+  if (pl.inWater || pl.onBridge) return false;
+  return TERMINALS.some(t => dist2D(pl.x, pl.y, t.x, t.y) <= t.r + 35);
+}
+
+function buyItem(state, pl, itemId) {
+  const canBuy = state.matchTime < 18 || isNearTerminal(pl);
+  if (!canBuy) return { ok:false, msg:'Підійди до Терміналу постачання на березі!' };
+  const item = GEAR_SHOP.find(g => g.id === itemId);
+  if (!item) return { ok:false };
+  if (pl.cash < item.price) return { ok:false, msg:'Недостатньо $!' };
+
+  if (item.kind === 'armor') {
+    if (pl.armor >= 100) return { ok:false };
+    pl.cash -= item.price; pl.armor = 100; return { ok:true };
+  }
+  if (item.kind === 'medkit') {
+    if (pl.medkits >= 3) return { ok:false };
+    pl.cash -= item.price; pl.medkits++; return { ok:true };
+  }
+  if (item.kind === 'nade') {
+    if (pl.nades[item.id] >= 2) return { ok:false };
+    pl.cash -= item.price; pl.nades[item.id]++; return { ok:true };
+  }
+  if (item.kind === 'weapon') {
+    const w = WEAPONS[item.id];
+    pl.cash -= item.price;
+    if (w.slot === 2) { pl.pistol = item.id; pl.activeSlot = 2; }
+    else { pl.primary = item.id; pl.activeSlot = 1; }
+    pl.ammo[item.id] = { mag: w.mag, res: w.res };
+    return { ok:true };
+  }
+  return { ok:false };
+}
+
+function isInsideBridgeXY(x, y) {
+  return x >= BRIDGE.x1 && x <= BRIDGE.x2 && y >= BRIDGE.y1 && y <= BRIDGE.y2;
+}
+
+function dropIntoWater(state, pl, dmg=0) {
+  const wasWater = pl.inWater;
+  pl.onBridge = false;
+  pl.z = 0; pl.vz = 0;
+  pl.inWater = true;
+  pl.medTimer = 0;
+  if (dmg > 0) applyDamage(state, pl, dmg, null, 'МІСТ (Падіння)', false);
+  if (!wasWater) {
+    state.events.push({ type:'splash', x:pl.x, y:pl.y });
+    for (let i = 0; i < 12; i++) {
+      const a = Math.random()*Math.PI*2, sp = 40+Math.random()*90;
+      state.particles.push({ x:pl.x, y:pl.y, z:4, vx:Math.cos(a)*sp, vy:Math.sin(a)*sp, vz:60, life:0.55, maxLife:0.55, color:'#d9f2ff', size:4 });
+    }
+  }
+}
+
+function applyDamage(state, victim, rawDmg, attacker, weaponName, isHead=false, ignoreArmor=false) {
+  if (victim.state !== 'alive') return;
+  let dmg = rawDmg;
+  if (!ignoreArmor && victim.armor > 0) {
+    const absorbed = Math.min(victim.armor, dmg * 0.45);
+    victim.armor = Math.max(0, Math.round(victim.armor - absorbed));
+    dmg -= absorbed;
+  }
+  victim.hp = Math.max(0, Math.round(victim.hp - dmg));
+  if (dmg >= 1) {
+    state.events.push({ type:'hit', targetId:victim.id, attackerId:attacker?attacker.id:null, head:isHead });
+  }
+
+  if (victim.hp <= 0) {
+    victim.medTimer = 0;
+    victim.zipline = null;
+    victim.boatId = null;
+    victim.ropePull = null;
+    if (victim.carryingId) {
+      const carried = state.players.find(p => p.id === victim.carryingId);
+      if (carried) carried.draggedBy = null;
+      victim.carryingId = null;
+    }
+
+    const standingMates = state.brMode === 'squad'
+      ? state.players.filter(p => p.team === victim.team && p.id !== victim.id && p.state === 'alive')
+      : [];
+
+    if (standingMates.length > 0) {
+      victim.state = 'downed';
+      victim.downedTimer = TIMERS.DOWNED_MAX;
+      victim.healingOnBoat = false;
+      victim.healProgress = 0;
+      state.events.push({ type:'downed', name:victim.name, team:victim.team });
+    } else {
+      finalizePlayerDeath(state, victim, attacker, weaponName, isHead);
+    }
+  }
+}
+
+function finalizePlayerDeath(state, victim, attacker, weaponName, isHead=false) {
+  if (victim.state === 'dead') return;
+  const aliveBefore = state.players.filter(p => p.state !== 'dead').length;
+  victim.state = 'dead';
+  victim.deaths++;
+  victim.placement = aliveBefore;
+
+  // Drop victim's loot on death!
+  const dropZ = victim.onBridge ? BRIDGE.z : 0;
+  if (!victim.inWater) {
+    if (victim.primary) state.loot.push({ id:'dl_'+Math.random(), x:victim.x-14, y:victim.y, z:dropZ, kind:'weapon', itemId:victim.primary, label:WEAPONS[victim.primary].name, amount:1 });
+    if (victim.medkits > 0) state.loot.push({ id:'dl_'+Math.random(), x:victim.x+14, y:victim.y, z:dropZ, kind:'medkit', itemId:'medkit', label:'Аптечка', amount:1 });
+    if (victim.cash >= 100) state.loot.push({ id:'dl_'+Math.random(), x:victim.x, y:victim.y+16, z:dropZ, kind:'cash', itemId:'cash', label:`$${Math.min(500, victim.cash)}`, amount:Math.min(500, victim.cash) });
+  }
+
+  if (victim.draggedBy) {
+    const dragger = state.players.find(p => p.id === victim.draggedBy);
+    if (dragger) dragger.carryingId = null;
+    victim.draggedBy = null;
+  }
+  if (attacker && attacker.id !== victim.id) {
+    attacker.kills++;
+    attacker.cash = Math.min(16000, attacker.cash + 400);
+  }
+  state.killfeed.unshift({
+    id: Math.random(),
+    killer: attacker ? attacker.name : (weaponName || 'Шторм'),
+    killerTeam: attacker ? 'T' : 'AT',
+    weapon: weaponName || 'Шторм',
+    victim: victim.name,
+    victimTeam: 'AT',
+    head: isHead,
+    ttl: 6.5
+  });
+  if (state.killfeed.length > 5) state.killfeed.pop();
+}
+
+function fireWeapon(state, pl) {
+  if (pl.state !== 'alive' || pl.inWater || pl.shakeTimer > 0 || pl.reloadTimer > 0 || pl.ropePull || pl.dropChute > 0) return;
+  if (pl.carryingId && pl.activeSlot === 1) return;
+  const wId = getActiveWeaponId(pl);
+  const w = WEAPONS[wId];
+  if (pl.fireCd > 0) return;
+
+  if (wId === 'knife') {
+    pl.fireCd = w.rof;
+    state.events.push({ type:'shoot', playerId:pl.id, wId:'knife', x:pl.x, y:pl.y });
+    for (const other of state.players) {
+      if (other.id === pl.id || other.team === pl.team || other.state !== 'alive') continue;
+      if (Math.abs(other.z - pl.z) > 45) continue;
+      if (dist2D(pl.x, pl.y, other.x, other.y) <= w.range) {
+        const ang = Math.atan2(other.y - pl.y, other.x - pl.x);
+        if (Math.abs(angleDiff(pl.aim, ang)) < 1.1) {
+          const backstab = Math.abs(angleDiff(other.aim, ang)) < 0.85;
+          applyDamage(state, other, backstab ? w.headDmg : w.dmg, pl, w.name, backstab);
+        }
+      }
+    }
+    return;
+  }
+
+  const ammoObj = pl.ammo[wId];
+  if (!ammoObj || ammoObj.mag <= 0) {
+    if (ammoObj && ammoObj.res > 0) startReload(pl);
+    return;
+  }
+
+  ammoObj.mag--;
+  pl.fireCd = w.rof;
+  pl.medTimer = 0;
+
+  const moving = Math.hypot(pl.vx, pl.vy) > 25;
+  let spread = moving && !pl.walk ? w.moveSpread : w.spread;
+  if (pl.zipline) spread *= 1.9;
+  if (pl.scoped && w.sniper) spread *= 0.15;
+  if (pl.isBot) spread += 0.045;
+
+  const pellets = w.pellets || 1;
+  const muzzleDist = 24;
+  const bx = pl.x + Math.cos(pl.aim) * muzzleDist;
+  const by = pl.y + Math.sin(pl.aim) * muzzleDist;
+  const baseHead = pl.isBot ? 0.08 : (moving ? 0.12 : (pl.scoped ? 0.48 : 0.22));
+
+  for (let p = 0; p < pellets; p++) {
+    const ang = pl.aim + (Math.random() - 0.5) * spread * 2;
+    state.bullets.push({
+      x: bx, y: by, z: pl.z + 18,
+      vx: Math.cos(ang) * w.speed, vy: Math.sin(ang) * w.speed,
+      dist: 0, maxDist: w.range,
+      ownerId: pl.id, team: pl.team,
+      wId, wName: w.name,
+      dmg: w.dmg, headDmg: w.headDmg, knock: w.knock,
+      headChance: baseHead
+    });
+  }
+
+  const sa = pl.aim + Math.PI * 0.5 + (Math.random()-0.5)*0.4;
+  state.shells.push({ x:pl.x, y:pl.y, z:pl.z+16, vx:Math.cos(sa)*65, vy:Math.sin(sa)*65, life:0.5 });
+  state.particles.push({ x:bx, y:by, z:pl.z+18, vx:Math.cos(pl.aim)*110, vy:Math.sin(pl.aim)*110, vz:0, life:0.08, maxLife:0.08, color:'#ffd275', size:7 });
+  state.events.push({ type:'shoot', playerId:pl.id, wId, x:pl.x, y:pl.y });
+
+  if (ammoObj.mag === 0 && ammoObj.res > 0) startReload(pl);
+}
+
+function startReload(pl) {
+  if (pl.reloadTimer > 0) return;
+  const wId = getActiveWeaponId(pl);
+  const w = WEAPONS[wId];
+  if (!w || w.mag <= 0) return;
+  const ammoObj = pl.ammo[wId];
+  if (!ammoObj || ammoObj.mag >= w.mag || ammoObj.res <= 0) return;
+  pl.reloadTimer = w.reload;
+}
+
+function startMedkit(pl) {
+  if (pl.state !== 'alive' || pl.inWater || pl.shakeTimer > 0 || pl.medTimer > 0) return;
+  if (pl.medkits <= 0 || pl.hp >= 100) return;
+  pl.medTimer = TIMERS.MEDKIT_USE;
+}
+
+function throwNade(state, pl, nadeType) {
+  if (pl.state !== 'alive' || pl.inWater || pl.shakeTimer > 0) return false;
+  if (!pl.nades[nadeType] || pl.nades[nadeType] <= 0) return false;
+  pl.nades[nadeType]--;
+  const spd = 460;
+  state.nades.push({
+    type: nadeType, ownerId: pl.id, team: pl.team,
+    x: pl.x + Math.cos(pl.aim)*20, y: pl.y + Math.sin(pl.aim)*20, z: pl.z + 20,
+    vx: Math.cos(pl.aim)*spd, vy: Math.sin(pl.aim)*spd, vz: 140,
+    fuse: nadeType === 'smoke' ? 1.1 : (nadeType === 'flash' ? 1.0 : 1.35)
+  });
+  return true;
+}
+
+function createTeamPing(state, pl, wx, wy) {
+  if (!pl) return;
+  const x = clamp(wx, 20, WORLD_W - 20);
+  const y = clamp(wy, 20, WORLD_H - 20);
+  let label = '📍 МІТКА';
+  let color = '#6cb4f5';
+  const nearEnemy = state.players.find(e => e.team !== pl.team && e.state === 'alive' && !e.inBush && dist2D(x, y, e.x, e.y) < 85);
+  const nearDowned = state.players.find(m => m.team === pl.team && m.state === 'downed' && dist2D(x, y, m.x, m.y) < 85);
+  const nearBoat = state.boats.find(b => dist2D(x, y, b.x, b.y) < 80);
+
+  if (nearEnemy) { label = '⚠️ ВОРОГ!'; color = '#ff5252'; }
+  else if (nearDowned) { label = '✚ РЯТУЙ!'; color = '#5ce67a'; }
+  else if (nearBoat) { label = '⛵ ЧОВЕН'; color = '#f5b841'; }
+  else if (dist2D(x, y, RECOVERY_BOAT.x, RECOVERY_BOAT.y) < 120) { label = '✚ ВІДНОВЛЕННЯ'; color = '#5ce67a'; }
+
+  state.pings = state.pings.filter(p => p.ownerId !== pl.id);
+  state.pings.push({
+    id: Math.random(), ownerId: pl.id, team: pl.team, byName: pl.name,
+    x, y, z: isInsideBridgeXY(x, y) ? BRIDGE.z : 0,
+    label, color, ttl: 6.5, maxTtl: 6.5
+  });
+  state.events.push({ type:'ping', team:pl.team });
+}
+
+function disembarkFromBoat(pl, boat, landX, landY) {
+  pl.boatId = null;
+  pl.x = landX;
+  pl.y = clamp(landY, 70, WORLD_H - 70);
+  pl.z = 0;
+  pl.inWater = false;
+  pl.boatCooldown = 2.0;
+  if (boat && boat.driverId === pl.id) boat.driverId = null;
+}
+
+function pickupLoot(state, pl, item, idx) {
+  if (item.kind === 'cash') {
+    pl.cash += item.amount;
+  } else if (item.kind === 'armor') {
+    if (pl.armor >= 100) return false;
+    pl.armor = Math.min(100, pl.armor + item.amount);
+  } else if (item.kind === 'medkit') {
+    if (pl.medkits >= 3) return false;
+    pl.medkits++;
+  } else if (item.kind === 'nade') {
+    if (pl.nades[item.itemId] >= 2) return false;
+    pl.nades[item.itemId]++;
+  } else if (item.kind === 'weapon') {
+    const w = WEAPONS[item.itemId];
+    if (w.slot === 2) {
+      if (pl.pistol === item.itemId && !pl.input.e) return false;
+      pl.pistol = item.itemId;
+      pl.ammo[item.itemId] = { mag: w.mag, res: w.res };
+    } else {
+      if (pl.primary && !pl.input.e) return false;
+      if (pl.primary) {
+        // drop old primary
+        state.loot.push({ id:'sw_'+Math.random(), x:pl.x+16, y:pl.y, z:pl.onBridge?BRIDGE.z:0, kind:'weapon', itemId:pl.primary, label:WEAPONS[pl.primary].name, amount:1 });
+      }
+      pl.primary = item.itemId;
+      pl.activeSlot = 1;
+      pl.ammo[item.itemId] = { mag: w.mag, res: w.res };
+      pl.input.e = false;
+    }
+  }
+  state.loot.splice(idx, 1);
+  state.events.push({ type:'loot', playerId:pl.id });
+  return true;
+}
+
+function stepStorm(state, dt) {
+  const st = state.storm;
+  const phase = STORM_PHASES[Math.min(st.phaseIdx, STORM_PHASES.length - 1)];
+  st.dps = phase.dps;
+  st.timer -= dt;
+
+  if (!st.shrinking) {
+    if (st.timer <= 0) {
+      st.shrinking = true;
+      st.timer = phase.shrink;
+      st.startCx = st.cx; st.startCy = st.cy; st.startR = st.r;
+    }
+  } else {
+    const prog = clamp(1 - st.timer / phase.shrink, 0, 1);
+    st.cx = st.startCx + (st.nextCx - st.startCx) * prog;
+    st.cy = st.startCy + (st.nextCy - st.startCy) * prog;
+    st.r  = st.startR  + (st.nextR  - st.startR)  * prog;
+
+    if (st.timer <= 0) {
+      st.shrinking = false;
+      st.cx = st.nextCx; st.cy = st.nextCy; st.r = st.nextR;
+      if (st.phaseIdx < STORM_PHASES.length - 1) {
+        st.phaseIdx++;
+        const nextP = STORM_PHASES[st.phaseIdx];
+        st.timer = nextP.wait;
+        const drift = nextP.r * 0.25;
+        st.nextCx = clamp(st.finalCx + (Math.random()-0.5)*drift, 350, WORLD_W - 350);
+        st.nextCy = clamp(st.finalCy + (Math.random()-0.5)*drift, 300, WORLD_H - 300);
+        st.nextR = nextP.r;
+      } else {
+        st.timer = 999;
+      }
+    }
+  }
+}
+
+function stepSimulation(state, dt) {
+  state.events = [];
+  for (let i = state.killfeed.length - 1; i >= 0; i--) {
+    state.killfeed[i].ttl -= dt;
+    if (state.killfeed[i].ttl <= 0) state.killfeed.splice(i, 1);
+  }
+  for (let i = state.pings.length - 1; i >= 0; i--) {
+    state.pings[i].ttl -= dt;
+    if (state.pings[i].ttl <= 0) state.pings.splice(i, 1);
+  }
+  for (let i = state.particles.length - 1; i >= 0; i--) {
+    const pt = state.particles[i];
+    pt.x += pt.vx * dt; pt.y += pt.vy * dt; pt.z = Math.max(0, pt.z + (pt.vz||0)*dt);
+    pt.life -= dt;
+    if (pt.life <= 0) state.particles.splice(i, 1);
+  }
+  for (let i = state.shells.length - 1; i >= 0; i--) {
+    const sh = state.shells[i];
+    sh.x += sh.vx * dt; sh.y += sh.vy * dt; sh.vx *= 0.9; sh.vy *= 0.9;
+    sh.life -= dt;
+    if (sh.life <= 0) state.shells.splice(i, 1);
+  }
+  for (let i = state.ropes.length - 1; i >= 0; i--) {
+    state.ropes[i].ttl -= dt;
+    if (state.ropes[i].ttl <= 0) state.ropes.splice(i, 1);
+  }
+  for (let i = state.smokes.length - 1; i >= 0; i--) {
+    state.smokes[i].ttl -= dt;
+    if (state.smokes[i].ttl <= 0) state.smokes.splice(i, 1);
+  }
+
+  if (state.phase === 'matchend') return;
+
+  if (state.phase === 'predrop') {
+    state.preDropTimer -= dt;
+    const allHumansReady = state.players.filter(p => !p.isBot).every(p => p.dropReady);
+    if (state.preDropTimer <= 0 || allHumansReady) {
+      finalizeDropLaunch(state);
+    }
+    return;
+  }
+
+  state.matchTime += dt;
+  stepStorm(state, dt);
+
+  // Update Boats
+  for (const b of state.boats) {
+    const driver = b.driverId ? state.players.find(p => p.id === b.driverId && p.boatId === b.id && p.state === 'alive') : null;
+    if (!driver) b.driverId = null;
+    b.x += b.vx * dt; b.y += b.vy * dt;
+    b.vx *= Math.pow(0.15, dt); b.vy *= Math.pow(0.15, dt);
+    b.x = clamp(b.x, LEFT_BANK_X + 36, RIGHT_BANK_X - 36);
+    b.y = clamp(b.y, 75, WORLD_H - 75);
+    for (const ob of OBSTACLES) {
+      if (ob.layer === 'pillar') resolveCircleRect(b, ob.x, ob.y, ob.w, ob.h, 28);
+    }
+    if (Math.hypot(b.vx, b.vy) > 40 && Math.random() < 0.35) {
+      state.particles.push({ x:b.x - Math.cos(b.angle)*26, y:b.y - Math.sin(b.angle)*26, z:1, vx:0, vy:0, vz:0, life:0.6, maxLife:0.6, color:'rgba(220,245,255,0.55)', size:6 });
+    }
+  }
+
+  // Update Grenades
+  for (let i = state.nades.length - 1; i >= 0; i--) {
+    const g = state.nades[i];
+    g.x += g.vx * dt; g.y += g.vy * dt;
+    g.vz -= 420 * dt;
+    g.z = Math.max(0, g.z + g.vz * dt);
+    g.vx *= Math.pow(0.45, dt); g.vy *= Math.pow(0.45, dt);
+    g.fuse -= dt;
+    if (g.fuse <= 0) {
+      if (g.type === 'smoke') {
+        state.smokes.push({ x:g.x, y:g.y, z:g.z, r:122, ttl:14.0 });
+      } else if (g.type === 'flash') {
+        state.events.push({ type:'flash', x:g.x, y:g.y });
+        for (const pl of state.players) {
+          if (pl.state !== 'alive') continue;
+          const d = dist2D(pl.x, pl.y, g.x, g.y);
+          if (d < 460 && hasLineOfSight(state, g.x, g.y, g.z+10, pl.x, pl.y, pl.z+15, true)) {
+            const angToFlash = Math.atan2(g.y - pl.y, g.x - pl.x);
+            const lookMult = Math.abs(angleDiff(pl.aim, angToFlash)) < 1.35 ? 1.0 : 0.32;
+            pl.flashBlind = Math.max(pl.flashBlind, (2.6 - d / 260) * lookMult);
+          }
+        }
+      } else if (g.type === 'he') {
+        const attacker = state.players.find(p => p.id === g.ownerId);
+        state.events.push({ type:'explosion', x:g.x, y:g.y, z:g.z });
+        for (let k = 0; k < 24; k++) {
+          const a = Math.random()*Math.PI*2; const sp = 60+Math.random()*240;
+          state.particles.push({ x:g.x, y:g.y, z:g.z+8, vx:Math.cos(a)*sp, vy:Math.sin(a)*sp, vz:90, life:0.55, maxLife:0.55, color:k%2?'#ff6a2b':'#ffd05b', size:8 });
+        }
+        for (const pl of state.players) {
+          if (pl.state !== 'alive') continue;
+          const d = dist2D(pl.x, pl.y, g.x, g.y);
+          if (d < 190 && Math.abs(pl.z - g.z) < 60) {
+            const falloff = 1 - d / 190;
+            const dmg = Math.round(75 * falloff);
+            const ka = Math.atan2(pl.y - g.y, pl.x - g.x);
+            pl.x += Math.cos(ka) * 85 * falloff;
+            pl.y += Math.sin(ka) * 85 * falloff;
+            if (dmg > 4) applyDamage(state, pl, dmg, attacker, 'HE Граната', false);
+          }
+        }
+      }
+      state.nades.splice(i, 1);
+    }
+  }
+
+  // Update Players
+  for (const pl of state.players) {
+    if (pl.state === 'dead') continue;
+    if (pl.flashBlind > 0) pl.flashBlind = Math.max(0, pl.flashBlind - dt);
+    if (pl.fireCd > 0) pl.fireCd = Math.max(0, pl.fireCd - dt);
+    if (pl.boatCooldown > 0) pl.boatCooldown = Math.max(0, pl.boatCooldown - dt);
+    if (pl.dropChute > 0) pl.dropChute = Math.max(0, pl.dropChute - dt);
+
+    if (pl.reloadTimer > 0) {
+      pl.reloadTimer -= dt;
+      if (pl.reloadTimer <= 0) {
+        pl.reloadTimer = 0;
+        const wId = getActiveWeaponId(pl);
+        const w = WEAPONS[wId];
+        const am = pl.ammo[wId];
+        if (w && am && w.mag > 0) {
+          const need = w.mag - am.mag;
+          const take = Math.min(need, am.res);
+          am.mag += take; am.res -= take;
+        }
+      }
+    }
+
+    if (pl.medTimer > 0) {
+      pl.medTimer -= dt;
+      if (pl.medTimer <= 0) {
+        pl.medTimer = 0;
+        if (pl.medkits > 0) {
+          pl.medkits--;
+          pl.hp = Math.min(100, pl.hp + 50);
+          state.events.push({ type:'loot', playerId:pl.id });
+        }
+      }
+    }
+
+    // Storm DPS outside safe circle!
+    const distStorm = dist2D(pl.x, pl.y, state.storm.cx, state.storm.cy);
+    if (distStorm > state.storm.r && pl.dropChute <= 0) {
+      pl._stormAcc = (pl._stormAcc || 0) + state.storm.dps * dt;
+      if (pl._stormAcc >= 1) {
+        const tickDmg = Math.floor(pl._stormAcc);
+        pl._stormAcc -= tickDmg;
+        if (pl.state === 'alive') applyDamage(state, pl, tickDmg, null, 'Шторм', false, true);
+        else if (pl.state === 'downed') pl.downedTimer -= tickDmg * 0.4;
+      }
+    }
+
+    if (pl.state === 'dead') continue;
+    if (pl.isBot) stepBot(state, pl, dt);
+
+    // DOWNED STATE (Squads)
+    if (pl.state === 'downed') {
+      const dragger = pl.draggedBy ? state.players.find(p => p.id === pl.draggedBy && p.state === 'alive') : null;
+      if (!dragger) {
+        pl.draggedBy = null;
+        const inRecBoat = Math.hypot((pl.x - RECOVERY_BOAT.x)/RECOVERY_BOAT.rx, (pl.y - RECOVERY_BOAT.y)/RECOVERY_BOAT.ry) <= 1.0 && pl.z < 35;
+        if (inRecBoat) {
+          pl.healingOnBoat = true;
+          pl.healProgress += dt;
+          if (pl.healProgress >= TIMERS.HEAL_BOAT) {
+            pl.state = 'alive';
+            pl.hp = 100;
+            pl.healingOnBoat = false;
+            pl.healProgress = 0;
+            pl.downedTimer = TIMERS.DOWNED_MAX;
+            pl.inWater = false;
+            pl.shakeTimer = 0;
+            pl.x = RECOVERY_BOAT.hoistX;
+            pl.y = RECOVERY_BOAT.hoistY;
+            pl.z = BRIDGE.z;
+            pl.onBridge = true;
+            pl.bridgeTimer = TIMERS.BRIDGE_MAX;
+            state.events.push({ type:'revived', name:pl.name });
+          }
+        } else {
+          pl.healingOnBoat = false;
+          pl.healProgress = Math.max(0, pl.healProgress - dt);
+          pl.downedTimer -= dt;
+          const mLen = Math.hypot(pl.input.mx, pl.input.my);
+          if (mLen > 0.1) {
+            pl.x += (pl.input.mx / mLen) * 42 * dt;
+            pl.y += (pl.input.my / mLen) * 42 * dt;
+          }
+          if (pl.downedTimer <= 0) finalizePlayerDeath(state, pl, null, 'Кровотеча (40с)', false);
+        }
+      } else {
+        pl.x = dragger.x - Math.cos(dragger.aim) * 26;
+        pl.y = dragger.y - Math.sin(dragger.aim) * 26;
+        pl.z = dragger.z;
+        pl.healingOnBoat = false;
+        const inRecBoat = Math.hypot((dragger.x - RECOVERY_BOAT.x)/RECOVERY_BOAT.rx, (dragger.y - RECOVERY_BOAT.y)/RECOVERY_BOAT.ry) <= 1.1 && dragger.z < 35;
+        if (inRecBoat) {
+          pl.draggedBy = null;
+          dragger.carryingId = null;
+          pl.x = RECOVERY_BOAT.x + (Math.random()-0.5)*30;
+          pl.y = RECOVERY_BOAT.y + (Math.random()-0.5)*20;
+          pl.z = 0;
+          pl.healingOnBoat = true;
+        } else {
+          pl.downedTimer -= dt * 0.6;
+          if (pl.downedTimer <= 0) finalizePlayerDeath(state, pl, null, 'Кровотеча (40с)', false);
+        }
+      }
+      continue;
+    }
+
+    // ALIVE MOVEMENT
+    pl.aim = pl.input.aim;
+    pl.scoped = !!pl.input.scope && getActiveWeaponId(pl) === 'awp';
+    pl.walk = !!pl.input.walk;
+
+    if (pl.ropePull) {
+      const rp = pl.ropePull;
+      rp.t += dt / 1.05;
+      const k = clamp(rp.t, 0, 1);
+      pl.x = rp.sx + (rp.tx - rp.sx) * k;
+      pl.y = rp.sy + (rp.ty - rp.sy) * k;
+      pl.z = rp.sz + (rp.tz - rp.sz) * k;
+      pl.vx = 0; pl.vy = 0;
+      if (k >= 1) {
+        pl.ropePull = null;
+        pl.inWater = false;
+        pl.onBridge = true;
+        pl.z = BRIDGE.z;
+        pl.bridgeTimer = TIMERS.BRIDGE_MAX;
+        pl.shakeTimer = TIMERS.SHAKE_OFF; // 3.0 seconds shake-off!
+        state.events.push({ type:'shake', playerId:pl.id });
+      }
+      continue;
+    }
+
+    if (pl.zipline) {
+      const zl = ZIPLINES.find(z => z.id === pl.zipline.id);
+      if (zl) {
+        pl.zipline.progress += dt * 0.24 * pl.zipline.dir;
+        const p = clamp(pl.zipline.progress, 0, 1);
+        pl.x = zl.x1 + (zl.x2 - zl.x1) * p;
+        pl.y = zl.y1 + (zl.y2 - zl.y1) * p;
+        pl.z = zl.z;
+        pl.onBridge = false;
+        pl.inWater = false;
+        if ((pl.zipline.dir > 0 && p >= 1) || (pl.zipline.dir < 0 && p <= 0)) {
+          pl.zipline = null;
+          pl.z = 0;
+        }
+        if (pl.input.shoot) fireWeapon(state, pl);
+        continue;
+      } else {
+        pl.zipline = null;
+      }
+    }
+
+    // BOAT RIDING
+    if (pl.boatId) {
+      const b = state.boats.find(bt => bt.id === pl.boatId);
+      if (b) {
+        if (!b.driverId) b.driverId = pl.id;
+        if (b.driverId === pl.id) {
+          const mLen = Math.hypot(pl.input.mx, pl.input.my);
+          if (mLen > 0.1) {
+            const nx = pl.input.mx / mLen, ny = pl.input.my / mLen;
+            b.vx += nx * 500 * dt;
+            b.vy += ny * 500 * dt;
+            const spd = Math.hypot(b.vx, b.vy);
+            if (spd > 195) { b.vx = (b.vx/spd)*195; b.vy = (b.vy/spd)*195; }
+            b.angle = Math.atan2(b.vy, b.vx);
+          }
+        }
+        pl.x = b.x; pl.y = b.y; pl.z = 8;
+        pl.vx = b.vx; pl.vy = b.vy;
+        pl.inWater = false; pl.onBridge = false;
+
+        const pierHit = PIERS.find(pr => dist2D(b.x, b.y, pr.x + pr.w*0.5, pr.y + pr.h*0.5) < 62);
+        if (pl.boatCooldown <= 0) {
+          if (b.x <= LEFT_BANK_X + 52) { disembarkFromBoat(pl, b, LEFT_BANK_X - 32, b.y); continue; }
+          else if (b.x >= RIGHT_BANK_X - 52) { disembarkFromBoat(pl, b, RIGHT_BANK_X + 32, b.y); continue; }
+          else if (pierHit) {
+            const lx = pierHit.bank === 'left' ? pierHit.x + 22 : pierHit.x + pierHit.w - 22;
+            disembarkFromBoat(pl, b, lx, pierHit.y + pierHit.h * 0.5);
+            continue;
+          }
+        }
+        if (pl.input.e) {
+          pl.input.e = false;
+          if (Math.hypot(b.x - RECOVERY_BOAT.x, b.y - RECOVERY_BOAT.y) < 145) {
+            pl.boatId = null; pl.boatCooldown = 1.8; pl.x = RECOVERY_BOAT.x; pl.y = RECOVERY_BOAT.y; pl.z = 0;
+            if (pl.carryingId) {
+              const carried = state.players.find(c => c.id === pl.carryingId);
+              if (carried) { carried.draggedBy = null; carried.x = RECOVERY_BOAT.x; carried.y = RECOVERY_BOAT.y; carried.z = 0; }
+              pl.carryingId = null;
+            }
+          } else {
+            pl.boatId = null; pl.boatCooldown = 1.8; dropIntoWater(state, pl, 0);
+          }
+          continue;
+        }
+        if (pl.input.shoot) fireWeapon(state, pl);
+        continue;
+      } else {
+        pl.boatId = null;
+      }
+    }
+
+    // 3.0s Shake-off timer
+    if (pl.shakeTimer > 0) {
+      pl.shakeTimer = Math.max(0, pl.shakeTimer - dt);
+      if (Math.random() < 0.45) {
+        const a = Math.random()*Math.PI*2;
+        state.particles.push({ x:pl.x, y:pl.y, z:pl.z+22, vx:Math.cos(a)*70, vy:Math.sin(a)*70, vz:40, life:0.35, maxLife:0.35, color:'#a8e6ff', size:3 });
+      }
+    }
+
+    const w = getActiveWeapon(pl);
+    let maxSpd = 235 * (w.speedMult || 1.0);
+    if (pl.walk || pl.scoped) maxSpd *= 0.56;
+    if (pl.medTimer > 0) maxSpd *= 0.45;
+    if (pl.carryingId) maxSpd *= (pl.inWater ? 1.15 : 0.72);
+    if (pl.inWater) maxSpd = pl.carryingId ? 105 : 76; // Noticeably slower swimming!
+    if (pl.shakeTimer > 0) maxSpd *= 0.48;
+
+    const mLen = Math.hypot(pl.input.mx, pl.input.my);
+    if (mLen > 0.1) {
+      pl.vx = (pl.input.mx / mLen) * maxSpd;
+      pl.vy = (pl.input.my / mLen) * maxSpd;
+    } else {
+      pl.vx = 0; pl.vy = 0;
+    }
+
+    const prevX = pl.x;
+    pl.x += pl.vx * dt; pl.y += pl.vy * dt;
+    pl.x = clamp(pl.x, 32, WORLD_W - 32);
+    pl.y = clamp(pl.y, 40, WORLD_H - 40);
+
+    if (pl.input.jump && pl.jumpTimer <= 0 && !pl.inWater) {
+      pl.jumpTimer = 0.45; pl.vz = 150;
+    }
+    if (pl.jumpTimer > 0) {
+      pl.jumpTimer = Math.max(0, pl.jumpTimer - dt);
+      pl.vz -= 520 * dt;
+      pl.z += pl.vz * dt;
+      const floorZ = pl.onBridge ? BRIDGE.z : 0;
+      if (pl.z <= floorZ) { pl.z = floorZ; pl.vz = 0; }
+    }
+
+    const inBridgeBand = isInsideBridgeXY(pl.x, pl.y);
+    const inRecBoat = Math.hypot((pl.x - RECOVERY_BOAT.x)/RECOVERY_BOAT.rx, (pl.y - RECOVERY_BOAT.y)/RECOVERY_BOAT.ry) <= 1.0 && pl.z < 40;
+    const onDryPier = !!isOnPier(pl.x, pl.y);
+
+    if (!pl.onBridge && !pl.inWater && inBridgeBand && (prevX <= BRIDGE.x1 + 22 || prevX >= BRIDGE.x2 - 22)) {
+      pl.onBridge = true;
+      pl.z = BRIDGE.z;
+    } else if (pl.onBridge) {
+      if ((pl.y < BRIDGE.y1 + 14 || pl.y > BRIDGE.y2 - 14) && pl.x > LEFT_BANK_X + 12 && pl.x < RIGHT_BANK_X - 12) {
+        const edgeY = pl.y < 900 ? BRIDGE.y1 + 2 : BRIDGE.y2 - 2;
+        const hasRail = BRIDGE_RAILS.some(r => Math.abs(r.y - edgeY) < 10 && pl.x >= r.x1 && pl.x <= r.x2);
+        if (hasRail && pl.jumpTimer <= 0.05) {
+          pl.y = clamp(pl.y, BRIDGE.y1 + 14, BRIDGE.y2 - 14);
+        } else if (pl.y < BRIDGE.y1 - 8 || pl.y > BRIDGE.y2 + 8) {
+          dropIntoWater(state, pl, pl.carryingId ? 0 : 10);
+        }
+      }
+      if (pl.x <= LEFT_BANK_X + 12 || pl.x >= RIGHT_BANK_X - 12) {
+        pl.y = clamp(pl.y, BRIDGE.y1 + 14, BRIDGE.y2 - 14);
+      }
+      if (pl.x < BRIDGE.x1 || pl.x > BRIDGE.x2) {
+        pl.onBridge = false; pl.z = 0;
+      }
+    }
+
+    const overDeepRiver = (pl.x > LEFT_BANK_X && pl.x < RIGHT_BANK_X && !pl.onBridge && !inRecBoat && !onDryPier);
+    if (overDeepRiver && !pl.inWater) {
+      dropIntoWater(state, pl, 0);
+    } else if (!overDeepRiver && pl.inWater) {
+      pl.inWater = false;
+      pl.z = 0;
+      if (!inRecBoat) {
+        pl.shakeTimer = TIMERS.SHAKE_OFF; // 3.0s shake-off!
+        state.events.push({ type:'shake', playerId:pl.id });
+      }
+    }
+
+    pl.inBush = !pl.inWater && !pl.onBridge && isInBush(pl.x, pl.y, pl.z);
+
+    // Loot pickups
+    for (let li = state.loot.length - 1; li >= 0; li--) {
+      const it = state.loot[li];
+      if (Math.abs(it.z - pl.z) < 42 && dist2D(pl.x, pl.y, it.x, it.y) < 34) {
+        pickupLoot(state, pl, it, li);
+      }
+    }
+
+    // Auto-board boat
+    if (!pl.boatId && !pl.onBridge && !pl.zipline && !pl.ropePull && pl.boatCooldown <= 0) {
+      for (const b of state.boats) {
+        if (dist2D(pl.x, pl.y, b.x, b.y) < 46) {
+          pl.boatId = b.id; pl.inWater = false; pl.shakeTimer = 0; pl.z = 8; pl.boatCooldown = 0.8;
+          break;
+        }
+      }
+    }
+
+    // 20-Second Bridge Limit!
+    if (pl.onBridge) {
+      pl.bridgeTimer = Math.max(0, pl.bridgeTimer - dt);
+      if (pl.bridgeTimer <= 0) {
+        pl.y = (pl.y < 900) ? BRIDGE.y1 - 24 : BRIDGE.y2 + 24;
+        dropIntoWater(state, pl, 20);
+        state.events.push({ type:'bridgeCollapse', playerId:pl.id });
+      }
+    } else {
+      pl.bridgeTimer = Math.min(TIMERS.BRIDGE_MAX, pl.bridgeTimer + dt * 5.0);
+    }
+
+    for (const ob of OBSTACLES) {
+      if (ob.layer === 'bridge' && !pl.onBridge) continue;
+      if (ob.layer === 'land' && (pl.onBridge || pl.inWater)) continue;
+      if (ob.layer === 'pillar' && pl.onBridge) continue;
+      resolveCircleRect(pl, ob.x, ob.y, ob.w, ob.h, 16);
+    }
+
+    // Context E: Recovery Hoist / Zipline / Boat / Swap loot
+    if (pl.input.e && pl.shakeTimer <= 0) {
+      pl.input.e = false;
+      if (inRecBoat && dist2D(pl.x, pl.y, RECOVERY_BOAT.hoistX, RECOVERY_BOAT.hoistY) < 95) {
+        pl.z = BRIDGE.z; pl.onBridge = true; pl.bridgeTimer = TIMERS.BRIDGE_MAX;
+      } else if (!pl.inWater && !pl.onBridge) {
+        for (const zl of ZIPLINES) {
+          if (dist2D(pl.x, pl.y, zl.x1, zl.y1) < 58) {
+            pl.zipline = { id:zl.id, dir:1, progress:0 }; state.events.push({ type:'zipline' }); break;
+          }
+          if (dist2D(pl.x, pl.y, zl.x2, zl.y2) < 58) {
+            pl.zipline = { id:zl.id, dir:-1, progress:1 }; state.events.push({ type:'zipline' }); break;
+          }
+        }
+      }
+      if (!pl.zipline && !pl.boatId) {
+        for (const b of state.boats) {
+          if (dist2D(pl.x, pl.y, b.x, b.y) < 75) {
+            pl.boatId = b.id; pl.inWater = false; pl.z = 8; break;
+          }
+        }
+      }
+    }
+
+    // Context F: Drag downed teammate OR Throw Rope from Bridge!
+    if (pl.input.f) {
+      pl.input.f = false;
+      if (pl.carryingId) {
+        const c = state.players.find(p => p.id === pl.carryingId);
+        if (c) c.draggedBy = null;
+        pl.carryingId = null;
+      } else {
+        let rescued = false;
+        for (const tm of state.players) {
+          if (tm.id === pl.id || tm.team !== pl.team || tm.state !== 'downed' || tm.draggedBy) continue;
+          if (dist2D(pl.x, pl.y, tm.x, tm.y) < 62 && Math.abs(pl.z - tm.z) < 50) {
+            pl.carryingId = tm.id; tm.draggedBy = pl.id; rescued = true; break;
+          }
+        }
+        if (!rescued && pl.onBridge) {
+          for (const tm of state.players) {
+            if (tm.id === pl.id || tm.team !== pl.team || tm.state !== 'alive' || !tm.inWater || tm.ropePull) continue;
+            if (dist2D(pl.x, pl.y, tm.x, tm.y) < 245) {
+              tm.ropePull = {
+                byId: pl.id, t: 0, sx: tm.x, sy: tm.y, sz: tm.z,
+                tx: clamp(pl.x, BRIDGE.x1+30, BRIDGE.x2-30),
+                ty: clamp(pl.y, BRIDGE.y1+25, BRIDGE.y2-25),
+                tz: BRIDGE.z
+              };
+              state.ropes.push({ x1:pl.x, y1:pl.y, z1:BRIDGE.z+14, targetId:tm.id, ttl:1.1 });
+              state.events.push({ type:'rope' });
+              break;
+            }
+          }
+        }
+      }
+    }
+
+    if (pl.input.shoot) fireWeapon(state, pl);
+  }
+
+  // Update Bullets
+  for (let i = state.bullets.length - 1; i >= 0; i--) {
+    const b = state.bullets[i];
+    const stepX = b.vx * dt, stepY = b.vy * dt;
+    const nextX = b.x + stepX, nextY = b.y + stepY;
+    b.dist += Math.hypot(stepX, stepY);
+
+    let hitWall = false;
+    for (const ob of OBSTACLES) {
+      if (ob.layer === 'bridge' && b.z < 45) continue;
+      if (ob.layer === 'pillar' && b.z >= 45) continue;
+      if (ob.layer === 'land' && b.z >= 65) continue;
+      if (segmentIntersectsRect(b.x, b.y, nextX, nextY, ob.x, ob.y, ob.w, ob.h)) {
+        hitWall = true;
+        state.particles.push({ x:nextX, y:nextY, z:b.z, vx:(Math.random()-0.5)*90, vy:(Math.random()-0.5)*90, vz:30, life:0.18, maxLife:0.18, color:'#ffe07a', size:4 });
+        break;
+      }
+    }
+    if (hitWall || b.dist >= b.maxDist || nextX < 0 || nextX > WORLD_W || nextY < 0 || nextY > WORLD_H) {
+      if (!hitWall && b.z < 20 && nextX > LEFT_BANK_X && nextX < RIGHT_BANK_X) {
+        state.particles.push({ x:nextX, y:nextY, z:2, vx:0, vy:0, vz:60, life:0.25, maxLife:0.25, color:'#d6f1ff', size:5 });
+      }
+      state.bullets.splice(i, 1);
+      continue;
+    }
+
+    let hitPlayer = false;
+    for (const pl of state.players) {
+      if (pl.id === b.ownerId || pl.team === b.team || pl.state !== 'alive') continue;
+      if (Math.abs(pl.z - (b.z - 18)) > 48) continue;
+      const dx = nextX - b.x, dy = nextY - b.y;
+      const len2 = dx*dx + dy*dy;
+      const t = len2 > 0 ? clamp(((pl.x - b.x)*dx + (pl.y - b.y)*dy)/len2, 0, 1) : 0;
+      const px = b.x + t*dx, py = b.y + t*dy;
+      if (dist2D(px, py, pl.x, pl.y) < 17) {
+        const attacker = state.players.find(a => a.id === b.ownerId);
+        const isHead = Math.random() < b.headChance;
+        const dmg = isHead ? b.headDmg : b.dmg;
+        if (b.knock > 0) {
+          const ka = Math.atan2(b.vy, b.vx);
+          pl.x += Math.cos(ka) * (b.knock * 0.16);
+          pl.y += Math.sin(ka) * (b.knock * 0.16);
+        }
+        applyDamage(state, pl, dmg, attacker, b.wName, isHead);
+        for (let s = 0; s < 5; s++) {
+          state.particles.push({ x:px, y:py, z:b.z, vx:(Math.random()-0.5)*130, vy:(Math.random()-0.5)*130, vz:35, life:0.22, maxLife:0.22, color:'#ff4d4d', size:3.5 });
+        }
+        hitPlayer = true;
+        break;
+      }
+    }
+    if (hitPlayer) { state.bullets.splice(i, 1); continue; }
+    b.x = nextX; b.y = nextY;
+  }
+
+  // Check Battle Royale Victory!
+  const alivePlayers = state.players.filter(p => p.state !== 'dead');
+  const aliveTeams = new Set(alivePlayers.map(p => p.team));
+  if (aliveTeams.size <= 1) {
+    state.phase = 'matchend';
+    const winTeam = alivePlayers[0]?.team || null;
+    state.winnerTeam = winTeam;
+    state.winnerName = alivePlayers.map(p => p.name).join(', ') || 'Шторм';
+    alivePlayers.forEach(p => { p.placement = 1; });
+  }
+}
+
+// ============================================================
+// 5. BATTLE ROYALE AI (LOOTING, STORM ROTATION, BOATS, RESCUE)
+// ============================================================
+function stepBot(state, bot, dt) {
+  bot.ai.timer -= dt;
+  bot.input.mx = 0; bot.input.my = 0;
+  bot.input.shoot = false; bot.input.e = false; bot.input.f = false;
+  bot.input.scope = false; bot.input.walk = false;
+
+  if (bot.state === 'downed') {
+    const ang = Math.atan2(RECOVERY_BOAT.y - bot.y, RECOVERY_BOAT.x - bot.x);
+    bot.input.mx = Math.cos(ang); bot.input.my = Math.sin(ang);
+    return;
+  }
+
+  if (dist2D(bot.x, bot.y, bot.ai.lastX, bot.ai.lastY) < 12 * dt) bot.ai.stuckTimer += dt;
+  else bot.ai.stuckTimer = 0;
+  bot.ai.lastX = bot.x; bot.ai.lastY = bot.y;
+  if (bot.ai.stuckTimer > 0.55) { bot.ai.strafeDir *= -1; bot.ai.stuckTimer = 0; }
+
+  // Heal if damaged and safe
+  if (bot.hp < 55 && bot.medkits > 0 && bot.medTimer <= 0 && !bot.inWater) {
+    startMedkit(bot);
+  }
+
+  // Visible enemy check
+  let enemy = null, enemyDist = 9999;
+  if (bot.flashBlind <= 0.35) {
+    for (const o of state.players) {
+      if (o.team === bot.team || o.state !== 'alive') continue;
+      const d = dist2D(bot.x, bot.y, o.x, o.y);
+      if (o.inBush && d > 135 && !o.input.shoot) continue;
+      if (d < 850 && d < enemyDist && hasLineOfSight(state, bot.x, bot.y, bot.z+16, o.x, o.y, o.z+16)) {
+        enemyDist = d; enemy = o;
+      }
+    }
+  }
+
+  // Squad Rescue Priorities
+  if (bot.carryingId) {
+    const ang = Math.atan2(RECOVERY_BOAT.y - bot.y, RECOVERY_BOAT.x - bot.x);
+    bot.input.mx = Math.cos(ang); bot.input.my = Math.sin(ang);
+    bot.input.aim = ang; return;
+  }
+  if (bot.onBridge && !enemy) {
+    const waterMate = state.players.find(tm => tm.team === bot.team && tm.state === 'alive' && tm.inWater && !tm.ropePull && dist2D(bot.x, bot.y, tm.x, tm.y) < 235);
+    if (waterMate) { bot.input.f = true; return; }
+  }
+  if (!enemy && state.brMode === 'squad') {
+    const downedMate = state.players.find(tm => tm.team === bot.team && tm.state === 'downed' && !tm.draggedBy && !tm.healingOnBoat);
+    if (downedMate && dist2D(bot.x, bot.y, downedMate.x, downedMate.y) < 620) {
+      if (dist2D(bot.x, bot.y, downedMate.x, downedMate.y) < 52) { bot.input.f = true; return; }
+      moveBotToward(bot, downedMate.x, downedMate.y, bot.ai.strafeDir); return;
+    }
+  }
+
+  // Respect 20s Bridge Timer!
+  if (bot.onBridge && bot.bridgeTimer < 5.5) {
+    const exitX = bot.x < 1900 ? BRIDGE.x1 - 95 : BRIDGE.x2 + 95;
+    moveBotToward(bot, exitX, 900, 0);
+    if (enemy) { bot.input.aim = Math.atan2(enemy.y-bot.y, enemy.x-bot.x); bot.input.shoot = true; }
+    return;
+  }
+
+  // Water escape: swim to nearest shore or boat
+  if (bot.inWater) {
+    const tx = bot.x < 1900 ? LEFT_BANK_X - 45 : RIGHT_BANK_X + 45;
+    moveBotToward(bot, tx, bot.y < 900 ? 414 : 1386, 0);
+    bot.input.aim = Math.atan2(bot.input.my, bot.input.mx);
+    return;
+  }
+
+  // Boat navigation across Dnipro toward storm center
+  if (bot.boatId) {
+    const b = state.boats.find(bt => bt.id === bot.boatId);
+    if (b) {
+      const targetShoreX = state.storm.cx < 1900 ? LEFT_BANK_X + 35 : RIGHT_BANK_X - 35;
+      const targetShoreY = clamp(state.storm.cy, 380, 1420);
+      if (b.driverId === bot.id) {
+        const ang = Math.atan2(targetShoreY - b.y, targetShoreX - b.x);
+        bot.input.mx = Math.cos(ang); bot.input.my = Math.sin(ang);
+      }
+      if (enemy) {
+        bot.input.aim = Math.atan2(enemy.y - bot.y, enemy.x - bot.x) + Math.sin(bot.ai.timer*5)*0.15;
+        bot.input.shoot = Math.random() < 0.55;
+      } else bot.input.aim = b.angle;
+      return;
+    }
+  }
+
+  // Storm Rotation Check: if outside or near edge of safe circle, rotate inward!
+  const dStorm = dist2D(bot.x, bot.y, state.storm.cx, state.storm.cy);
+  const mustRotate = dStorm > state.storm.r * 0.86;
+  if (mustRotate && !enemy) {
+    const needCross = (bot.x < LEFT_BANK_X && state.storm.cx > RIGHT_BANK_X - 400) || (bot.x > RIGHT_BANK_X && state.storm.cx < LEFT_BANK_X + 400);
+    if (needCross) {
+      const nearZl = bot.y < 900 ? ZIPLINES[0] : ZIPLINES[1];
+      const zx = bot.x < 1900 ? nearZl.x1 : nearZl.x2;
+      if (dist2D(bot.x, bot.y, zx, nearZl.y1) < 52) { bot.input.e = true; return; }
+      if (Math.abs(bot.y - 900) < 350) moveBotToward(bot, state.storm.cx, 900, bot.ai.strafeDir);
+      else moveBotToward(bot, zx, nearZl.y1, bot.ai.strafeDir);
+      return;
+    }
+    moveBotToward(bot, state.storm.cx, state.storm.cy, bot.ai.strafeDir);
+    return;
+  }
+
+  // Combat Burst Fire
+  if (enemy) {
+    const aimAng = Math.atan2(enemy.y - bot.y, enemy.x - bot.x);
+    bot.input.aim = aimAng + Math.sin(bot.ai.timer * 4.5) * 0.14;
+    if (bot.primary === 'awp' && enemyDist > 260) { bot.activeSlot = 1; bot.input.scope = true; }
+    else if (bot.primary) bot.activeSlot = 1;
+
+    if (bot.ai.burstPause > 0) {
+      bot.ai.burstPause -= dt;
+    } else if (bot.shakeTimer <= 0 && bot.reloadTimer <= 0) {
+      bot.input.shoot = true;
+      bot.ai.burstTimer += dt;
+      if (bot.ai.burstTimer >= 0.42) {
+        bot.ai.burstTimer = 0;
+        bot.ai.burstPause = 0.35 + Math.random() * 0.3;
+      }
+    }
+
+    if (mustRotate) {
+      const sa = Math.atan2(state.storm.cy - bot.y, state.storm.cx - bot.x);
+      bot.input.mx = Math.cos(sa); bot.input.my = Math.sin(sa);
+    } else if (enemyDist > 240 && !(bot.primary === 'awp' && bot.scoped)) {
+      const strafe = aimAng + (Math.PI / 2) * bot.ai.strafeDir;
+      bot.input.mx = Math.cos(strafe) * 0.8 + Math.cos(aimAng) * 0.2;
+      bot.input.my = Math.sin(strafe) * 0.8 + Math.sin(aimAng) * 0.2;
+    } else if (enemyDist < 140) {
+      bot.input.mx = -Math.cos(aimAng); bot.input.my = -Math.sin(aimAng);
+    }
+    return;
+  }
+
+  // Loot nearby weapons/armor/medkits if missing primary or armor
+  if (!bot.primary || bot.armor < 50) {
+    let bestLoot = null, bestD = 520;
+    for (const l of state.loot) {
+      if (Math.abs(l.z - bot.z) > 40) continue;
+      if ((l.kind === 'weapon' && !bot.primary) || (l.kind === 'armor' && bot.armor < 50) || l.kind === 'medkit') {
+        const d = dist2D(bot.x, bot.y, l.x, l.y);
+        if (d < bestD && dist2D(l.x, l.y, state.storm.cx, state.storm.cy) < state.storm.r) {
+          bestD = d; bestLoot = l;
+        }
+      }
+    }
+    if (bestLoot) {
+      moveBotToward(bot, bestLoot.x, bestLoot.y, bot.ai.strafeDir);
+      return;
+    }
+  }
+
+  // Otherwise patrol toward storm center / bridge / cover
+  const tx = clamp(state.storm.cx + bot.ai.flankSide * 220, 120, WORLD_W - 120);
+  const ty = clamp(state.storm.cy + (bot.id.charCodeAt(0)%3 - 1) * 240, 140, WORLD_H - 140);
+  if (dist2D(bot.x, bot.y, tx, ty) > 90) moveBotToward(bot, tx, ty, bot.ai.strafeDir);
+}
+
+function moveBotToward(bot, tx, ty, strafeBias=0) {
+  const ang = Math.atan2(ty - bot.y, tx - bot.x);
+  const steer = bot.ai && bot.ai.stuckTimer > 0.25 ? strafeBias * 0.9 : 0;
+  bot.input.mx = Math.cos(ang + steer);
+  bot.input.my = Math.sin(ang + steer);
+  bot.input.aim = ang;
+}
+
+// ============================================================
+// 6. RENDERER (2.5D KYIV + STORM + LOOT + TOP-DOWN BETA)
+// ============================================================
+let cameraMode = '25d';
+const cam = { x: 0, y: 0, shake: 0 };
+
+function worldToScreen(wx, wy, wz=0) {
+  if (cameraMode === 'topdown') return { x: wx - cam.x, y: wy - cam.y };
+  return { x: wx - cam.x, y: (wy - cam.y) * 0.78 - wz };
+}
+function screenToWorld(sx, sy, refZ=0) {
+  if (cameraMode === 'topdown') return { x: sx + cam.x, y: sy + cam.y };
+  return { x: sx + cam.x, y: (sy + refZ) / 0.78 + cam.y };
+}
+
+function drawKyivWorld(ctx, state, localId, W, H, time) {
+  ctx.save();
+  if (cam.shake > 0.2) ctx.translate((Math.random()-0.5)*cam.shake, (Math.random()-0.5)*cam.shake);
+
+  const skyGrad = ctx.createLinearGradient(0, 0, 0, H);
+  skyGrad.addColorStop(0, '#c8dae6');
+  skyGrad.addColorStop(0.35, '#8fb2c9');
+  skyGrad.addColorStop(1, '#587180');
+  ctx.fillStyle = skyGrad;
+  ctx.fillRect(0, 0, W, H);
+
+  if (cameraMode === '25d') {
+    const yBase = Math.max(40, worldToScreen(0, 0, 0).y + 15);
+    if (yBase > 0) {
+      ctx.fillStyle = '#6f966a';
+      ctx.beginPath();
+      ctx.moveTo(0, yBase);
+      ctx.quadraticCurveTo(W*0.35, yBase - 35, W*0.65, yBase - 18);
+      ctx.quadraticCurveTo(W*0.85, yBase - 50, W, yBase - 12);
+      ctx.lineTo(W, yBase + 25); ctx.lineTo(0, yBase + 25); ctx.closePath(); ctx.fill();
+    }
+  }
+
+  const pLeftEnd = worldToScreen(LEFT_BANK_X, 0, 0);
+  const pRightStart = worldToScreen(RIGHT_BANK_X, 0, 0);
+  const pTop = worldToScreen(0, 0, 0).y;
+  const pBot = worldToScreen(0, WORLD_H, 0).y;
+  const mapH = pBot - pTop;
+
+  // Wide Dnipro River
+  const rivGrad = ctx.createLinearGradient(pLeftEnd.x, 0, pRightStart.x, 0);
+  rivGrad.addColorStop(0, '#6c8591');
+  rivGrad.addColorStop(0.5, '#7c939e');
+  rivGrad.addColorStop(1, '#68808c');
+  ctx.fillStyle = rivGrad;
+  ctx.fillRect(pLeftEnd.x, pTop, pRightStart.x - pLeftEnd.x, mapH);
+
+  ctx.strokeStyle = 'rgba(225, 244, 255, 0.22)'; ctx.lineWidth = 1.5;
+  ctx.beginPath();
+  for (let rx = LEFT_BANK_X + 70; rx < RIGHT_BANK_X - 60; rx += 140) {
+    for (let ry = 90; ry < WORLD_H - 90; ry += 120) {
+      const wave = Math.sin(time * 1.8 + rx * 0.01 + ry * 0.02) * 14;
+      const sp = worldToScreen(rx + wave, ry, 0);
+      if (sp.x > -60 && sp.x < W + 60 && sp.y > -20 && sp.y < H + 20) {
+        ctx.moveTo(sp.x - 18, sp.y); ctx.lineTo(sp.x + 18, sp.y);
+      }
+    }
+  }
+  ctx.stroke();
+
+  // Left Bank (Hydropark + Embankment + Beach)
+  const lbStart = worldToScreen(0, 0, 0).x;
+  ctx.fillStyle = '#536e48'; ctx.fillRect(lbStart, pTop, 420, mapH);
+  ctx.fillStyle = '#c5b8ab'; ctx.fillRect(lbStart + 400, pTop, 160, mapH);
+  ctx.fillStyle = '#c4ad86'; ctx.fillRect(lbStart + 560, pTop, LEFT_BANK_X - 560, mapH);
+  ctx.fillStyle = 'rgba(235, 247, 255, 0.45)'; ctx.fillRect(pLeftEnd.x - 6, pTop, 8, mapH);
+
+  // Right Bank (Embankment + Pechersk Hills)
+  const rbEnd = worldToScreen(WORLD_W, 0, 0).x;
+  ctx.fillStyle = '#c5b8ab'; ctx.fillRect(pRightStart.x, pTop, 200, mapH);
+  ctx.fillStyle = '#4e7542'; ctx.fillRect(pRightStart.x + 200, pTop, rbEnd - (pRightStart.x + 200), mapH);
+  ctx.fillStyle = 'rgba(235, 247, 255, 0.45)'; ctx.fillRect(pRightStart.x - 2, pTop, 8, mapH);
+
+  // Wooden Piers
+  for (const pr of PIERS) {
+    const p1 = worldToScreen(pr.x, pr.y, 3);
+    const p2 = worldToScreen(pr.x + pr.w, pr.y + pr.h, 3);
+    ctx.fillStyle = '#754e29'; ctx.fillRect(p1.x, p1.y, p2.x - p1.x, p2.y - p1.y);
+    ctx.strokeStyle = '#3d2712'; ctx.lineWidth = 2; ctx.strokeRect(p1.x, p1.y, p2.x - p1.x, p2.y - p1.y);
+    ctx.fillStyle = '#ffe5a3'; ctx.font = 'bold 10px sans-serif'; ctx.textAlign = 'center';
+    ctx.fillText('⚓ ПРИЧАЛ', (p1.x+p2.x)*0.5, p1.y - 5);
+  }
+
+  // Buy Terminals on Banks
+  for (const tm of TERMINALS) {
+    const sp = worldToScreen(tm.x, tm.y, 0);
+    ctx.save();
+    ctx.translate(sp.x, sp.y);
+    ctx.strokeStyle = 'rgba(230, 179, 77, 0.6)'; ctx.lineWidth = 2;
+    ctx.beginPath(); ctx.ellipse(0, 0, 34, 24, 0, 0, Math.PI*2); ctx.stroke();
+    ctx.fillStyle = '#232c36'; ctx.fillRect(-14, -20, 28, 28);
+    ctx.strokeStyle = '#e6b34d'; ctx.strokeRect(-14, -20, 28, 28);
+    ctx.fillStyle = '#f6c85f'; ctx.font = 'bold 11px sans-serif'; ctx.textAlign = 'center';
+    ctx.fillText('🛒 [B] ТЕРМІНАЛ', 0, -26);
+    ctx.restore();
+  }
+
+  drawMotherlandMonument(ctx);
+
+  const bs1 = worldToScreen(BRIDGE.x1, BRIDGE.y1, 0);
+  const bs2 = worldToScreen(BRIDGE.x2, BRIDGE.y2, 0);
+  ctx.fillStyle = 'rgba(12, 22, 32, 0.34)';
+  ctx.fillRect(bs1.x, bs1.y, bs2.x - bs1.x, bs2.y - bs1.y);
+
+  drawRecoveryBoat(ctx, state, time);
+  for (const b of state.boats) drawAssaultBoat(ctx, b, time);
+  for (const ob of OBSTACLES) if (ob.layer === 'pillar') drawObstacle(ctx, ob);
+  for (const ob of OBSTACLES) if (ob.layer === 'land') drawObstacle(ctx, ob);
+
+  // Low-altitude ground loot
+  for (const it of state.loot) if (it.z < 45) drawLootItem(ctx, it, time);
+
+  const localPl = state.players.find(p => p.id === localId);
+  const localUnderBridge = localPl && localPl.z < 45 && isInsideBridgeXY(localPl.x, localPl.y + 40);
+
+  const lowPlayers = state.players.filter(p => p.state !== 'dead' && p.z < 45).sort((a,b) => a.y - b.y);
+  for (const pl of lowPlayers) {
+    if (localPl && pl.team !== localPl.team && pl.inBush && dist2D(localPl.x, localPl.y, pl.x, pl.y) > 135 && !pl.input.shoot) continue;
+    drawWorldPlayer(ctx, state, pl, localId, time);
+  }
+
+  // Stealth Bushes
+  for (const bu of BUSHES) {
+    const sp = worldToScreen(bu.x, bu.y, 12);
+    const localInside = localPl && !localPl.onBridge && dist2D(localPl.x, localPl.y, bu.x, bu.y) < bu.r;
+    ctx.save();
+    ctx.globalAlpha = localInside ? 0.42 : 0.88;
+    ctx.fillStyle = '#335c2a';
+    ctx.beginPath(); ctx.ellipse(sp.x, sp.y, bu.r, bu.r*0.74, 0, 0, Math.PI*2); ctx.fill();
+    ctx.fillStyle = '#477a38';
+    ctx.beginPath(); ctx.ellipse(sp.x - 10, sp.y - 7, bu.r*0.62, bu.r*0.48, 0, 0, Math.PI*2); ctx.fill();
+    ctx.beginPath(); ctx.ellipse(sp.x + 12, sp.y - 4, bu.r*0.55, bu.r*0.42, 0, 0, Math.PI*2); ctx.fill();
+    ctx.restore();
+  }
+
+  // PEDESTRIAN BRIDGE
+  ctx.save();
+  if (localUnderBridge) ctx.globalAlpha = 0.34;
+  drawPedestrianBridge(ctx, time);
+  for (const ob of OBSTACLES) if (ob.layer === 'bridge') drawObstacle(ctx, ob);
+  ctx.restore();
+
+  // Bridge loot & players
+  for (const it of state.loot) if (it.z >= 45) drawLootItem(ctx, it, time);
+  const highPlayers = state.players.filter(p => p.state !== 'dead' && p.z >= 45).sort((a,b) => a.y - b.y);
+  for (const pl of highPlayers) drawWorldPlayer(ctx, state, pl, localId, time);
+
+  // Ropes
+  for (const rp of state.ropes) {
+    const tgt = state.players.find(p => p.id === rp.targetId);
+    if (!tgt) continue;
+    const p1 = worldToScreen(rp.x1, rp.y1, rp.z1);
+    const p2 = worldToScreen(tgt.x, tgt.y, tgt.z + 16);
+    ctx.strokeStyle = '#fff8c9'; ctx.lineWidth = 3; ctx.setLineDash([7, 4]);
+    ctx.beginPath(); ctx.moveTo(p1.x, p1.y); ctx.lineTo(p2.x, p2.y); ctx.stroke();
+    ctx.setLineDash([]);
+  }
+
+  drawZiplines(ctx, localPl);
+
+  // Bullets, nades, smokes, particles
+  for (const b of state.bullets) {
+    const p1 = worldToScreen(b.x, b.y, b.z);
+    const ang = Math.atan2(b.vy, b.vx);
+    const p0 = worldToScreen(b.x - Math.cos(ang)*36, b.y - Math.sin(ang)*36, b.z);
+    const grad = ctx.createLinearGradient(p0.x, p0.y, p1.x, p1.y);
+    grad.addColorStop(0, 'rgba(255, 190, 60, 0)');
+    grad.addColorStop(1, '#fff3b0');
+    ctx.strokeStyle = grad;
+    ctx.lineWidth = b.wId === 'awp' ? 4 : 2.6;
+    ctx.beginPath(); ctx.moveTo(p0.x, p0.y); ctx.lineTo(p1.x, p1.y); ctx.stroke();
+  }
+  for (const g of state.nades) {
+    const gp = worldToScreen(g.x, g.y, g.z);
+    ctx.fillStyle = g.type === 'smoke' ? '#7a8a99' : (g.type === 'flash' ? '#eef7ff' : '#4a6b48');
+    ctx.beginPath(); ctx.arc(gp.x, gp.y, 6, 0, Math.PI*2); ctx.fill();
+    ctx.strokeStyle = '#111'; ctx.lineWidth = 1.5; ctx.stroke();
+  }
+  for (const sm of state.smokes) {
+    const sp = worldToScreen(sm.x, sm.y, sm.z + 15);
+    const alpha = Math.min(0.88, sm.ttl * 0.45);
+    const g = ctx.createRadialGradient(sp.x, sp.y, sm.r*0.15, sp.x, sp.y, sm.r);
+    g.addColorStop(0, `rgba(210, 220, 228, ${alpha})`);
+    g.addColorStop(0.7, `rgba(175, 188, 198, ${alpha*0.85})`);
+    g.addColorStop(1, 'rgba(160, 175, 185, 0)');
+    ctx.fillStyle = g;
+    ctx.beginPath(); ctx.arc(sp.x, sp.y, sm.r, 0, Math.PI*2); ctx.fill();
+  }
+  for (const sh of state.shells) {
+    const sp = worldToScreen(sh.x, sh.y, sh.z);
+    ctx.fillStyle = '#e8c458'; ctx.fillRect(sp.x, sp.y, 4, 2);
+  }
+  for (const pt of state.particles) {
+    const sp = worldToScreen(pt.x, pt.y, pt.z);
+    ctx.globalAlpha = clamp(pt.life / pt.maxLife, 0, 1);
+    ctx.fillStyle = pt.color;
+    ctx.beginPath(); ctx.arc(sp.x, sp.y, pt.size, 0, Math.PI*2); ctx.fill();
+  }
+  ctx.globalAlpha = 1;
+
+  // SHRINKING STORM / ZONE OVERLAY
+  drawStormWorld(ctx, state, W, H);
+
+  // Team Q-Pings
+  if (localPl) {
+    for (const pg of state.pings) {
+      if (pg.team !== localPl.team) continue;
+      const sp = worldToScreen(pg.x, pg.y, pg.z);
+      const pulse = 1 + Math.sin(time * 8) * 0.25;
+      ctx.save();
+      ctx.globalAlpha = clamp(pg.ttl * 0.6, 0, 1);
+      if (sp.x >= 20 && sp.x <= W - 20 && sp.y >= 20 && sp.y <= H - 20) {
+        ctx.strokeStyle = pg.color; ctx.lineWidth = 3;
+        ctx.beginPath(); ctx.arc(sp.x, sp.y, 18 * pulse, 0, Math.PI*2); ctx.stroke();
+        ctx.fillStyle = 'rgba(10,14,20,0.85)';
+        ctx.fillRect(sp.x - 54, sp.y - 36, 108, 19);
+        ctx.fillStyle = '#fff'; ctx.font = 'bold 11px sans-serif'; ctx.textAlign = 'center';
+        ctx.fillText(`${pg.label} (${pg.byName})`, sp.x, sp.y - 22);
+      }
+      ctx.restore();
+    }
+  }
+
+  if (cameraMode === 'topdown' && localPl && localPl.state === 'alive') {
+    const lp = worldToScreen(localPl.x, localPl.y, 0);
+    ctx.save();
+    ctx.strokeStyle = 'rgba(120, 200, 255, 0.28)'; ctx.lineWidth = 1.5; ctx.setLineDash([6, 6]);
+    ctx.beginPath(); ctx.moveTo(lp.x, lp.y);
+    ctx.lineTo(lp.x + Math.cos(localPl.aim)*500, lp.y + Math.sin(localPl.aim)*500);
+    ctx.stroke(); ctx.setLineDash([]);
+    ctx.restore();
+  }
+
+  ctx.restore();
+}
+
+function drawStormWorld(ctx, state, W, H) {
+  const st = state.storm;
+  const sc = worldToScreen(st.cx, st.cy, 0);
+  const rx = st.r;
+  const ry = cameraMode === '25d' ? st.r * 0.78 : st.r;
+
+  ctx.save();
+  ctx.beginPath();
+  ctx.rect(0, 0, W, H);
+  ctx.ellipse(sc.x, sc.y, rx, ry, 0, 0, Math.PI*2, true);
+  ctx.fillStyle = 'rgba(118, 28, 176, 0.36)';
+  ctx.fill();
+
+  ctx.strokeStyle = '#d946ef';
+  ctx.lineWidth = 3.5;
+  ctx.beginPath();
+  ctx.ellipse(sc.x, sc.y, rx, ry, 0, 0, Math.PI*2);
+  ctx.stroke();
+  ctx.restore();
+}
+
+function drawLootItem(ctx, it, time) {
+  const sp = worldToScreen(it.x, it.y, it.z + Math.sin(time*4 + it.x)*2);
+  ctx.save();
+  ctx.translate(sp.x, sp.y);
+  const col = it.kind === 'weapon' ? '#f6c85f' : (it.kind === 'armor' ? '#6cb4f5' : (it.kind === 'medkit' ? '#5ce67a' : (it.kind === 'cash' ? '#ffe066' : '#c084fc')));
+  ctx.fillStyle = 'rgba(14, 18, 24, 0.75)';
+  ctx.strokeStyle = col; ctx.lineWidth = 2;
+  ctx.beginPath(); ctx.ellipse(0, 0, 14, 10, 0, 0, Math.PI*2); ctx.fill(); ctx.stroke();
+  ctx.fillStyle = col; ctx.font = 'bold 10px sans-serif'; ctx.textAlign = 'center';
+  const icon = it.kind === 'weapon' ? '🔫' : (it.kind === 'armor' ? '🛡️' : (it.kind === 'medkit' ? '✚' : (it.kind === 'cash' ? '$' : '💣')));
+  ctx.fillText(icon, 0, 4);
+  ctx.fillStyle = '#fff'; ctx.font = 'bold 9px sans-serif';
+  ctx.fillText(it.label, 0, -13);
+  ctx.restore();
+}
+
+function drawMotherlandMonument(ctx) {
+  const p = worldToScreen(3540, 440, 0);
+  ctx.save();
+  ctx.translate(p.x, p.y);
+  ctx.fillStyle = '#3d6336';
+  ctx.beginPath(); ctx.ellipse(0, 26, 75, 36, 0, 0, Math.PI*2); ctx.fill();
+  ctx.fillStyle = '#7b848c'; ctx.fillRect(-26, -12, 52, 34);
+  ctx.fillStyle = '#cfd8e0';
+  ctx.beginPath(); ctx.moveTo(-14, -12); ctx.lineTo(-7, -86); ctx.lineTo(7, -86); ctx.lineTo(14, -12); ctx.closePath(); ctx.fill();
+  ctx.beginPath(); ctx.arc(0, -94, 7, 0, Math.PI*2); ctx.fill();
+  ctx.strokeStyle = '#e5edf4'; ctx.lineWidth = 4;
+  ctx.beginPath(); ctx.moveTo(-8, -80); ctx.lineTo(-22, -135); ctx.stroke();
+  ctx.fillStyle = '#b4c0cc'; ctx.beginPath(); ctx.roundRect(10, -108, 16, 24, 3); ctx.fill();
+  ctx.fillStyle = '#e6b34d'; ctx.fillRect(16, -101, 4, 10);
+  ctx.fillStyle = 'rgba(255,255,255,0.85)'; ctx.font = 'bold 11px sans-serif'; ctx.textAlign = 'center';
+  ctx.fillText('БАТЬКІВЩИНА-МАТИ', 0, 52);
+  ctx.restore();
+}
+
+function drawRecoveryBoat(ctx, state, time) {
+  const p = worldToScreen(RECOVERY_BOAT.x, RECOVERY_BOAT.y, 0);
+  const pulse = Math.sin(time * 4) * 3;
+  ctx.save();
+  ctx.translate(p.x, p.y + Math.sin(time*2.2)*2);
+  ctx.fillStyle = 'rgba(92, 230, 122, 0.16)';
+  ctx.strokeStyle = '#5ce67a'; ctx.lineWidth = 2.5;
+  ctx.beginPath(); ctx.ellipse(0, 0, RECOVERY_BOAT.rx + pulse, RECOVERY_BOAT.ry * 0.8 + pulse*0.5, 0, 0, Math.PI*2);
+  ctx.fill(); ctx.stroke();
+
+  ctx.fillStyle = '#e6eef5'; ctx.strokeStyle = '#3f5163'; ctx.lineWidth = 3;
+  ctx.beginPath(); ctx.ellipse(0, 0, 88, 38, 0, 0, Math.PI*2); ctx.fill(); ctx.stroke();
+  ctx.fillStyle = '#bfcdd9'; ctx.beginPath(); ctx.ellipse(0, 0, 72, 24, 0, 0, Math.PI*2); ctx.fill();
+  ctx.fillStyle = '#2dc653';
+  ctx.fillRect(-16, -5, 32, 10); ctx.fillRect(-5, -16, 10, 32);
+
+  ctx.fillStyle = '#a7ffbc'; ctx.font = 'bold 12px sans-serif'; ctx.textAlign = 'center';
+  ctx.fillText('✚ ЛОДКА ВІДНОВЛЕННЯ (ПІД МОСТОМ)', 0, 54);
+
+  const healingPl = state.players.find(pl => pl.state === 'downed' && pl.healingOnBoat);
+  if (healingPl) {
+    const pct = clamp(healingPl.healProgress / TIMERS.HEAL_BOAT, 0, 1);
+    ctx.fillStyle = 'rgba(0,0,0,0.75)'; ctx.fillRect(-55, -52, 110, 14);
+    ctx.fillStyle = '#5ce67a'; ctx.fillRect(-53, -50, 106 * pct, 10);
+    ctx.fillStyle = '#fff'; ctx.font = 'bold 10px sans-serif';
+    ctx.fillText(`ХІЛ: ${Math.round(pct*100)}%`, 0, -41);
+  }
+  ctx.restore();
+}
+
+function drawAssaultBoat(ctx, b, time) {
+  const p = worldToScreen(b.x, b.y, 4);
+  ctx.save();
+  ctx.translate(p.x, p.y + Math.sin(time*3 + b.x)*1.5);
+  ctx.rotate(b.angle);
+  ctx.fillStyle = '#6b4423'; ctx.strokeStyle = '#3b2310'; ctx.lineWidth = 2.5;
+  ctx.beginPath();
+  ctx.moveTo(42, 0); ctx.quadraticCurveTo(18, -22, -36, -16);
+  ctx.lineTo(-36, 16); ctx.quadraticCurveTo(18, 22, 42, 0);
+  ctx.closePath(); ctx.fill(); ctx.stroke();
+  ctx.fillStyle = '#8c5d34'; ctx.beginPath(); ctx.ellipse(0, 0, 26, 11, 0, 0, Math.PI*2); ctx.fill();
+  ctx.fillStyle = '#543318'; ctx.fillRect(-14, -12, 6, 24); ctx.fillRect(8, -11, 6, 22);
+  ctx.fillStyle = '#005bbb'; ctx.fillRect(-36, -14, 14, 5);
+  ctx.fillStyle = '#ffd500'; ctx.fillRect(-36, -9, 14, 5);
+  ctx.restore();
+}
+
+function drawPedestrianBridge(ctx, time) {
+  const tl = worldToScreen(BRIDGE.x1, BRIDGE.y1, BRIDGE.z);
+  const br = worldToScreen(BRIDGE.x2, BRIDGE.y2, BRIDGE.z);
+  const bw = br.x - tl.x, bh = br.y - tl.y;
+
+  if (cameraMode === '25d') {
+    ctx.fillStyle = '#666c73';
+    ctx.fillRect(tl.x, br.y, bw, 14);
+  }
+
+  const deckGrad = ctx.createLinearGradient(0, tl.y, 0, br.y);
+  deckGrad.addColorStop(0, '#b5aba0'); deckGrad.addColorStop(0.5, '#c7bdb2'); deckGrad.addColorStop(1, '#a69d92');
+  ctx.fillStyle = deckGrad;
+  ctx.fillRect(tl.x, tl.y, bw, bh);
+
+  ctx.strokeStyle = 'rgba(60, 55, 50, 0.2)'; ctx.lineWidth = 1;
+  ctx.beginPath();
+  for (let sx = BRIDGE.x1 + 90; sx < BRIDGE.x2; sx += 90) {
+    const p1 = worldToScreen(sx, BRIDGE.y1, BRIDGE.z);
+    const p2 = worldToScreen(sx, BRIDGE.y2, BRIDGE.z);
+    ctx.moveTo(p1.x, p1.y); ctx.lineTo(p2.x, p2.y);
+  }
+  ctx.stroke();
+
+  ctx.strokeStyle = '#363b42'; ctx.lineWidth = 4;
+  ctx.beginPath();
+  for (const r of BRIDGE_RAILS) {
+    const r1 = worldToScreen(r.x1, r.y, BRIDGE.z);
+    const r2 = worldToScreen(r.x2, r.y, BRIDGE.z);
+    ctx.moveTo(r1.x, r1.y); ctx.lineTo(r2.x, r2.y);
+  }
+  ctx.stroke();
+
+  if (cameraMode === '25d') {
+    ctx.save();
+    ctx.strokeStyle = 'rgba(225, 232, 238, 0.55)'; ctx.lineWidth = 4;
+    for (const towerX of [1400, 2400]) {
+      const tp = worldToScreen(towerX, BRIDGE.y1, BRIDGE.z);
+      ctx.fillStyle = 'rgba(215, 224, 232, 0.72)';
+      ctx.fillRect(tp.x - 8, tp.y - 105, 16, 105);
+      ctx.beginPath();
+      ctx.moveTo(tp.x - 450, tp.y);
+      ctx.quadraticCurveTo(tp.x - 200, tp.y - 30, tp.x, tp.y - 100);
+      ctx.quadraticCurveTo(tp.x + 200, tp.y - 30, tp.x + 450, tp.y);
+      ctx.stroke();
+    }
+    ctx.restore();
+  }
+}
+
+function drawObstacle(ctx, ob) {
+  const zBase = ob.layer === 'bridge' ? BRIDGE.z : 0;
+  const hVis = (cameraMode === '25d') ? (ob.type === 'pillar' ? BRIDGE.z : 16) : 0;
+  const p = worldToScreen(ob.x, ob.y, zBase);
+  const pBot = worldToScreen(ob.x + ob.w, ob.y + ob.h, zBase);
+  const rw = pBot.x - p.x, rh = pBot.y - p.y;
+
+  if (ob.type === 'sandbag') {
+    ctx.fillStyle = '#9c8663'; ctx.strokeStyle = '#5e4e35'; ctx.lineWidth = 2;
+    ctx.beginPath(); ctx.roundRect(p.x, p.y - hVis*0.5, rw, rh + hVis*0.5, 6); ctx.fill(); ctx.stroke();
+  } else if (ob.type === 'pillar') {
+    ctx.fillStyle = '#6c737a'; ctx.fillRect(p.x, p.y - hVis, rw, rh + hVis);
+    ctx.strokeStyle = '#3e444a'; ctx.lineWidth = 2; ctx.strokeRect(p.x, p.y - hVis, rw, rh + hVis);
+  } else if (ob.type === 'steel') {
+    ctx.fillStyle = '#475361'; ctx.fillRect(p.x, p.y - 8, rw, rh + 8);
+    ctx.strokeStyle = '#242c36'; ctx.lineWidth = 2; ctx.strokeRect(p.x, p.y - 8, rw, rh + 8);
+  } else {
+    ctx.fillStyle = '#8d9296'; ctx.fillRect(p.x, p.y - hVis, rw, rh + hVis);
+    ctx.strokeStyle = '#4c5157'; ctx.lineWidth = 2; ctx.strokeRect(p.x, p.y - hVis, rw, rh + hVis);
+  }
+}
+
+function drawZiplines(ctx, localPl) {
+  for (const zl of ZIPLINES) {
+    const p1 = worldToScreen(zl.x1, zl.y1, zl.z);
+    const p2 = worldToScreen(zl.x2, zl.y2, zl.z);
+    ctx.strokeStyle = 'rgba(40, 50, 62, 0.85)'; ctx.lineWidth = 3;
+    ctx.beginPath(); ctx.moveTo(p1.x, p1.y); ctx.lineTo(p2.x, p2.y); ctx.stroke();
+    for (const tx of [zl.x1, zl.x2]) {
+      const base = worldToScreen(tx, zl.y1, 0);
+      const top = worldToScreen(tx, zl.y1, zl.z);
+      ctx.strokeStyle = '#2e3844'; ctx.lineWidth = 6;
+      ctx.beginPath(); ctx.moveTo(base.x, base.y); ctx.lineTo(top.x, top.y); ctx.stroke();
+      ctx.fillStyle = '#6cb4f5';
+      ctx.beginPath(); ctx.arc(base.x, base.y, 12, 0, Math.PI*2); ctx.fill();
+      if (localPl && dist2D(localPl.x, localPl.y, tx, zl.y1) < 120) {
+        ctx.fillStyle = '#fff'; ctx.font = 'bold 11px sans-serif'; ctx.textAlign = 'center';
+        ctx.fillText('[E] ЗІПЛАЙН', base.x, base.y + 24);
+      }
+    }
+  }
+}
+
+function drawWorldPlayer(ctx, state, pl, localId, time) {
+  const localPl = state.players.find(p => p.id === localId);
+  const sameTeam = localPl && pl.team === localPl.team;
+  const chuteH = pl.dropChute > 0 ? pl.dropChute * 140 : 0;
+  const sp = worldToScreen(pl.x, pl.y, pl.z + chuteH);
+  const groundP = worldToScreen(pl.x, pl.y, pl.onBridge ? BRIDGE.z : 0);
+  const isMe = pl.id === localId;
+  const teamCol = isMe ? '#9cf5ff' : (sameTeam ? '#5ce67a' : '#ff7b7b');
+
+  ctx.save();
+  if (pl.inBush) ctx.globalAlpha = 0.65;
+
+  ctx.fillStyle = 'rgba(0,0,0,0.32)';
+  ctx.beginPath(); ctx.ellipse(groundP.x, groundP.y + 4, 14, 7, 0, 0, Math.PI*2); ctx.fill();
+
+  if (pl.inWater) {
+    const wr = 18 + Math.sin(time * 5 + pl.x) * 4;
+    ctx.strokeStyle = 'rgba(220, 246, 255, 0.72)'; ctx.lineWidth = 2;
+    ctx.beginPath(); ctx.ellipse(sp.x, sp.y + 4, wr, wr*0.65, 0, 0, Math.PI*2); ctx.stroke();
+  }
+
+  ctx.translate(sp.x, sp.y);
+  if (pl.shakeTimer > 0) ctx.translate(Math.sin(time * 42) * 5, 0);
+
+  // Parachute visual on drop-in!
+  if (pl.dropChute > 0) {
+    ctx.fillStyle = 'rgba(230, 179, 77, 0.85)';
+    ctx.beginPath(); ctx.arc(0, -48, 28, Math.PI, 0); ctx.fill();
+    ctx.strokeStyle = '#fff'; ctx.lineWidth = 1.2;
+    ctx.beginPath(); ctx.moveTo(-26,-48); ctx.lineTo(-6,-22); ctx.moveTo(26,-48); ctx.lineTo(6,-22); ctx.stroke();
+  }
+
+  if (pl.state === 'downed') {
+    ctx.strokeStyle = '#ff4c4c'; ctx.lineWidth = 2.5;
+    ctx.beginPath(); ctx.ellipse(0, 0, 22, 13, 0, 0, Math.PI*2); ctx.stroke();
+    ctx.rotate(0.45);
+    drawSkinPortrait(ctx, pl.skin, 0, 0, 14, time);
+    ctx.rotate(-0.45);
+    ctx.fillStyle = '#ff8a8a'; ctx.font = 'bold 11px sans-serif'; ctx.textAlign = 'center';
+    ctx.fillText(`⏳ ${Math.ceil(pl.downedTimer)}с`, 0, -24);
+    ctx.restore();
+    return;
+  }
+
+  if (cameraMode === 'topdown') {
+    ctx.rotate(pl.aim);
+    ctx.fillStyle = teamCol;
+    ctx.beginPath(); ctx.arc(0, 0, 15, 0, Math.PI*2); ctx.fill();
+    ctx.strokeStyle = '#10161e'; ctx.lineWidth = 2.5; ctx.stroke();
+    const w = getActiveWeapon(pl);
+    ctx.fillStyle = w.color;
+    ctx.fillRect(8, -3, w.id === 'awp' ? 28 : 20, 6);
+    ctx.fillStyle = SKINS.find(s=>s.id===pl.skin)?.primary || '#fff';
+    ctx.beginPath(); ctx.arc(0, 0, 8, 0, Math.PI*2); ctx.fill();
+    ctx.rotate(-pl.aim);
+  } else {
+    const bob = Math.hypot(pl.vx, pl.vy) > 20 ? Math.abs(Math.sin(time * 12)) * 4 : 0;
+    if (pl.inWater) {
+      drawSkinPortrait(ctx, pl.skin, 0, -10, 16, time);
+    } else {
+      if (pl.skin === 'skibidi') {
+        ctx.fillStyle = '#f2f6fa';
+        ctx.beginPath(); ctx.roundRect(-11, -10 - bob*0.3, 22, 16, 5); ctx.fill();
+        ctx.strokeStyle = '#9aa6b2'; ctx.lineWidth = 1.5; ctx.stroke();
+      } else if (pl.skin !== 'fish') {
+        ctx.fillStyle = '#24292e';
+        ctx.fillRect(-8, -8, 6, 12); ctx.fillRect(2, -8, 6, 12);
+      }
+      drawSkinPortrait(ctx, pl.skin, 0, -18 - bob, 16, time);
+    }
+
+    if (!pl.inWater && pl.shakeTimer <= 0) {
+      const w = getActiveWeapon(pl);
+      ctx.save();
+      ctx.translate(0, -14 - bob);
+      ctx.rotate(pl.aim);
+      ctx.fillStyle = w.color; ctx.strokeStyle = '#111'; ctx.lineWidth = 1.2;
+      if (w.id === 'deagle') ctx.fillRect(8, -4, 18, 7);
+      else if (w.id === 'awp') { ctx.fillRect(6, -3, 32, 6); ctx.fillStyle = '#1b2126'; ctx.fillRect(10, -7, 14, 4); }
+      else if (w.id === 'knife') ctx.fillRect(8, -2, 14, 4);
+      else ctx.fillRect(6, -3, 24, 6);
+      ctx.restore();
+    }
+  }
+
+  if (isMe) {
+    ctx.strokeStyle = 'rgba(255,255,255,0.75)'; ctx.lineWidth = 1.6;
+    ctx.beginPath(); ctx.ellipse(0, 2, 16, 9, 0, 0, Math.PI*2); ctx.stroke();
+  }
+
+  const yTag = pl.inWater ? -34 : -44;
+  ctx.fillStyle = 'rgba(10,14,20,0.75)';
+  ctx.fillRect(-30, yTag - 11, 60, 13);
+  ctx.fillStyle = teamCol;
+  ctx.font = 'bold 10px sans-serif'; ctx.textAlign = 'center';
+  const badge = pl.shakeTimer > 0 ? '💧 ' : (pl.inBush ? '🌿 ' : '');
+  ctx.fillText(badge + pl.name, 0, yTag - 1);
+
+  ctx.fillStyle = '#20262c'; ctx.fillRect(-20, yTag + 3, 40, 4);
+  ctx.fillStyle = pl.hp > 35 ? '#5ce67a' : '#ff4c4c';
+  ctx.fillRect(-20, yTag + 3, 40 * (pl.hp / 100), 4);
+  ctx.restore();
+}
+
+function drawMinimap(state, localPl) {
+  const c = document.getElementById('minimapCanvas');
+  if (!c) return;
+  const ctx = c.getContext('2d');
+  const W = c.width, H = c.height;
+  const sx = W / WORLD_W, sy = H / WORLD_H;
+
+  ctx.clearRect(0, 0, W, H);
+  ctx.fillStyle = '#576850'; ctx.fillRect(0, 0, LEFT_BANK_X*sx, H);
+  ctx.fillStyle = '#33536b'; ctx.fillRect(LEFT_BANK_X*sx, 0, (RIGHT_BANK_X-LEFT_BANK_X)*sx, H);
+  ctx.fillStyle = '#576850'; ctx.fillRect(RIGHT_BANK_X*sx, 0, (WORLD_W-RIGHT_BANK_X)*sx, H);
+  ctx.fillStyle = '#9aa3ab';
+  ctx.fillRect(BRIDGE.x1*sx, BRIDGE.y1*sy, (BRIDGE.x2-BRIDGE.x1)*sx, (BRIDGE.y2-BRIDGE.y1)*sy);
+
+  // Storm & Next Safe Circle on Minimap
+  const st = state.storm;
+  ctx.save();
+  ctx.beginPath(); ctx.rect(0, 0, W, H);
+  ctx.arc(st.cx*sx, st.cy*sy, st.r*sx, 0, Math.PI*2, true);
+  ctx.fillStyle = 'rgba(139, 30, 196, 0.45)'; ctx.fill();
+  ctx.strokeStyle = '#e879f9'; ctx.lineWidth = 1.5;
+  ctx.beginPath(); ctx.arc(st.cx*sx, st.cy*sy, st.r*sx, 0, Math.PI*2); ctx.stroke();
+  ctx.strokeStyle = 'rgba(255,255,255,0.65)'; ctx.setLineDash([3,3]);
+  ctx.beginPath(); ctx.arc(st.nextCx*sx, st.nextCy*sy, st.nextR*sx, 0, Math.PI*2); ctx.stroke();
+  ctx.setLineDash([]);
+  ctx.restore();
+
+  // Terminals & Recovery Boat & Boats
+  ctx.fillStyle = '#f6c85f';
+  for (const tm of TERMINALS) ctx.fillRect(tm.x*sx - 2, tm.y*sy - 2, 4, 4);
+  ctx.fillStyle = '#5ce67a';
+  ctx.fillRect(RECOVERY_BOAT.x*sx - 4, RECOVERY_BOAT.y*sy - 3, 8, 6);
+  ctx.fillStyle = '#8b5a2b';
+  for (const b of state.boats) ctx.fillRect(b.x*sx - 3, b.y*sy - 2, 6, 4);
+
+  if (localPl) {
+    for (const pg of state.pings) {
+      if (pg.team !== localPl.team) continue;
+      ctx.strokeStyle = pg.color; ctx.lineWidth = 2;
+      ctx.beginPath(); ctx.arc(pg.x*sx, pg.y*sy, 5, 0, Math.PI*2); ctx.stroke();
+    }
+  }
+
+  for (const p of state.players) {
+    if (p.state === 'dead') continue;
+    const sameTeam = localPl && p.team === localPl.team;
+    if (!sameTeam && localPl && (p.inBush || !hasLineOfSight(state, localPl.x, localPl.y, localPl.z+15, p.x, p.y, p.z+15))) continue;
+    ctx.fillStyle = p.state === 'downed' ? '#ff4c4c' : (p.id === localPl?.id ? '#fff' : (sameTeam ? '#5ce67a' : '#ff6b6b'));
+    ctx.beginPath(); ctx.arc(p.x*sx, p.y*sy, p.id === localPl?.id ? 4 : 2.5, 0, Math.PI*2); ctx.fill();
+  }
+}
+
+// ============================================================
+// 7. WEBRTC MULTIPLAYER (PEERJS + BROADCASTCHANNEL + FALLBACK)
+// ============================================================
+const Net = {
+  isOnline: false,
+  isHost: true,
+  roomCode: '',
+  myPeerId: 'p_' + Math.random().toString(36).slice(2, 8),
+  bc: null, peerObj: null, peers: new Map(),
+  manualPc: null, manualDc: null,
+  lobbyParticipants: [],
+  brMode: 'squad',
+  maxPlayers: 12,
+  onLobbyUpdate: null,
+  onMatchMessage: null,
+
+  initRoom(isHost, code) {
+    this.closeAll();
+    this.isHost = isHost;
+    this.roomCode = code.toUpperCase().replace(/[^A-Z0-9-]/g, '');
+    this.bc = new BroadcastChannel('kyiv_br_' + this.roomCode);
+    this.bc.onmessage = (ev) => this.handleSignal(ev.data);
+    if (!isHost) this.bc.postMessage({ kind:'hello', from:this.myPeerId, name:App.nick });
+    this.initPeerJS(isHost, this.roomCode);
+  },
+
+  initPeerJS(isHost, code) {
+    if (typeof Peer === 'undefined') {
+      this.updateRtcStatus('🔌 Локальна мережа готова');
+      return;
+    }
+    const hostPeerId = 'kyivbr-' + code.toLowerCase();
+    try {
+      this.peerObj = isHost ? new Peer(hostPeerId) : new Peer();
+      this.peerObj.on('open', () => {
+        if (isHost) this.updateRtcStatus(`🟢 Кімната відкрита! Друг вводить лише код: ${code}`);
+        else {
+          this.updateRtcStatus(`⏳ Підключення до ${code}...`);
+          const conn = this.peerObj.connect(hostPeerId, { reliable: true });
+          this.wirePeerJsConn(hostPeerId, conn);
+        }
+      });
+      this.peerObj.on('connection', (conn) => this.wirePeerJsConn(conn.peer, conn));
+      this.peerObj.on('error', () => this.updateRtcStatus('🟡 Використовуй локальний код або ⚙️ резервний P2P'));
+    } catch(e) {}
+  },
+
+  wirePeerJsConn(peerId, conn) {
+    const entry = { conn, dc:null, pc:null };
+    this.peers.set(peerId, entry);
+    conn.on('open', () => {
+      this.updateRtcStatus('🟢 WebRTC P2P зʼєднано за кодом!');
+      if (!this.isHost) conn.send({ t:'join', peerId:this.myPeerId, name:App.nick });
+    });
+    conn.on('data', (data) => this.handleDataMsg(peerId, data));
+    conn.on('close', () => {
+      this.peers.delete(peerId);
+      if (this.isHost) {
+        this.lobbyParticipants = this.lobbyParticipants.filter(x => x.peerId !== peerId && x.id !== peerId);
+        this.broadcastLobby();
+      }
+    });
+  },
+
+  closeAll() {
+    if (this.bc) { this.bc.close(); this.bc = null; }
+    if (this.peerObj) { try { this.peerObj.destroy(); } catch(e){} this.peerObj = null; }
+    this.peers.clear();
+  },
+
+  async handleSignal(msg) {
+    if (!msg || msg.from === this.myPeerId) return;
+    if (msg.to && msg.to !== this.myPeerId) return;
+    if (msg.kind === 'hello' && this.isHost) await this.createOfferForPeer(msg.from, msg.name);
+    else if (msg.kind === 'offer' && !this.isHost) await this.acceptOfferFromPeer(msg.from, msg.sdp);
+    else if (msg.kind === 'answer' && this.isHost) {
+      const p = this.peers.get(msg.from);
+      if (p && p.pc) await p.pc.setRemoteDescription(new RTCSessionDescription(msg.sdp));
+    } else if (msg.kind === 'ice') {
+      const p = this.peers.get(msg.from);
+      if (p && p.pc && msg.cand) p.pc.addIceCandidate(new RTCIceCandidate(msg.cand)).catch(()=>{});
+    }
+  },
+
+  makePc(peerId) {
+    const pc = new RTCPeerConnection({ iceServers:[{ urls:'stun:stun.l.google.com:19302' }] });
+    pc.onicecandidate = (ev) => {
+      if (ev.candidate && this.bc) this.bc.postMessage({ kind:'ice', from:this.myPeerId, to:peerId, cand:ev.candidate });
+    };
+    return pc;
+  },
+
+  wireDc(peerId, dc) {
+    dc.onopen = () => {
+      this.updateRtcStatus('🟢 WebRTC P2P зʼєднання активне!');
+      if (!this.isHost) dc.send(JSON.stringify({ t:'join', peerId:this.myPeerId, name:App.nick }));
+    };
+    dc.onmessage = (ev) => { try { this.handleDataMsg(peerId, JSON.parse(ev.data)); } catch(e) {} };
+    dc.onclose = () => {
+      this.peers.delete(peerId);
+      if (this.isHost) {
+        this.lobbyParticipants = this.lobbyParticipants.filter(x => x.peerId !== peerId);
+        this.broadcastLobby();
+      }
+    };
+  },
+
+  async createOfferForPeer(peerId) {
+    const pc = this.makePc(peerId);
+    const dc = pc.createDataChannel('game');
+    this.peers.set(peerId, { pc, dc });
+    this.wireDc(peerId, dc);
+    const offer = await pc.createOffer();
+    await pc.setLocalDescription(offer);
+    this.bc.postMessage({ kind:'offer', from:this.myPeerId, to:peerId, sdp:offer });
+  },
+
+  async acceptOfferFromPeer(peerId, sdp) {
+    const pc = this.makePc(peerId);
+    const entry = { pc, dc:null };
+    this.peers.set(peerId, entry);
+    pc.ondatachannel = (ev) => { entry.dc = ev.channel; this.wireDc(peerId, ev.channel); };
+    await pc.setRemoteDescription(new RTCSessionDescription(sdp));
+    const ans = await pc.createAnswer();
+    await pc.setLocalDescription(ans);
+    this.bc.postMessage({ kind:'answer', from:this.myPeerId, to:peerId, sdp:ans });
+  },
+
+  async manualCreateOffer() {
+    this.manualPc = new RTCPeerConnection({ iceServers:[{ urls:'stun:stun.l.google.com:19302' }] });
+    this.manualDc = this.manualPc.createDataChannel('game');
+    const pid = 'net_' + Math.random().toString(36).slice(2,7);
+    this.peers.set(pid, { pc:this.manualPc, dc:this.manualDc });
+    this.wireDc(pid, this.manualDc);
+    const offer = await this.manualPc.createOffer();
+    await this.manualPc.setLocalDescription(offer);
+    await waitIceGather(this.manualPc);
+    return btoa(unescape(encodeURIComponent(JSON.stringify(this.manualPc.localDescription))));
+  },
+  async manualAcceptOfferAndMakeAnswer(token) {
+    const sdp = JSON.parse(decodeURIComponent(escape(atob(token.trim()))));
+    this.manualPc = new RTCPeerConnection({ iceServers:[{ urls:'stun:stun.l.google.com:19302' }] });
+    const entry = { pc:this.manualPc, dc:null };
+    this.peers.set('host_net', entry);
+    this.manualPc.ondatachannel = (ev) => { entry.dc = ev.channel; this.wireDc('host_net', ev.channel); };
+    await this.manualPc.setRemoteDescription(new RTCSessionDescription(sdp));
+    const ans = await this.manualPc.createAnswer();
+    await this.manualPc.setLocalDescription(ans);
+    await waitIceGather(this.manualPc);
+    return btoa(unescape(encodeURIComponent(JSON.stringify(this.manualPc.localDescription))));
+  },
+  async manualAcceptAnswer(token) {
+    const sdp = JSON.parse(decodeURIComponent(escape(atob(token.trim()))));
+    if (this.manualPc) await this.manualPc.setRemoteDescription(new RTCSessionDescription(sdp));
+  },
+
+  sendAll(obj) {
+    let str = null;
+    for (const p of this.peers.values()) {
+      if (p.conn && p.conn.open) p.conn.send(obj);
+      else if (p.dc && p.dc.readyState === 'open') {
+        if (!str) str = JSON.stringify(obj);
+        p.dc.send(str);
+      }
+    }
+  },
+  sendToHost(obj) { this.sendAll(obj); },
+
+  broadcastLobby() {
+    if (!this.isHost) return;
+    this.sendAll({ t:'lobby', list:this.lobbyParticipants, brMode:this.brMode, max:this.maxPlayers });
+    if (this.onLobbyUpdate) this.onLobbyUpdate();
+  },
+
+  handleDataMsg(peerId, data) {
+    if (this.isHost) {
+      if (data.t === 'join') {
+        if (!this.lobbyParticipants.some(x => x.id === data.peerId)) {
+          const sqIdx = Math.floor(this.lobbyParticipants.length / 2) + 1;
+          this.lobbyParticipants.push({
+            id: data.peerId, peerId: data.peerId, name: data.name || 'Боєць',
+            team: 'Загін ' + sqIdx, teamLabel: 'Загін ' + sqIdx,
+            isBot:false, skin: SKINS[this.lobbyParticipants.length % SKINS.length].id, ready:false
+          });
+        }
+        this.broadcastLobby();
+      } else if (data.t === 'ready') {
+        const p = this.lobbyParticipants.find(x => x.id === data.peerId);
+        if (p) { p.ready = data.val; this.broadcastLobby(); App.checkLobbyStart(); }
+      } else if (data.t === 'cycleTeam') {
+        const p = this.lobbyParticipants.find(x => x.id === data.peerId);
+        if (p) {
+          const cur = parseInt((p.team||'1').replace(/\D/g,'')) || 1;
+          const next = (cur % 4) + 1;
+          p.team = 'Загін ' + next; p.teamLabel = p.team;
+          this.broadcastLobby();
+        }
+      } else if (data.t === 'skin') {
+        const p = this.lobbyParticipants.find(x => x.id === data.peerId);
+        if (p) p.skin = data.skin;
+        if (App.state) {
+          const sp = App.state.players.find(x => x.id === data.peerId);
+          if (sp) sp.skin = data.skin;
+        }
+      } else if (this.onMatchMessage) this.onMatchMessage(peerId, data);
+    } else {
+      if (data.t === 'lobby') {
+        this.lobbyParticipants = data.list; this.brMode = data.brMode; this.maxPlayers = data.max;
+        if (this.onLobbyUpdate) this.onLobbyUpdate();
+      } else if (this.onMatchMessage) this.onMatchMessage(peerId, data);
+    }
+  },
+
+  updateRtcStatus(txt) {
+    const el = document.getElementById('rtcStatusText');
+    if (el) el.textContent = txt;
+  }
+};
+
+function waitIceGather(pc) {
+  return new Promise(res => {
+    if (pc.iceGatheringState === 'complete') return res();
+    const timer = setTimeout(res, 1100);
+    pc.onicegatheringstatechange = () => {
+      if (pc.iceGatheringState === 'complete') { clearTimeout(timer); res(); }
+    };
+  });
+}
+
+// ============================================================
+// 8. APP CONTROLLER, MENUS, INPUT & LOOP
+// ============================================================
+const App = {
+  nick: (typeof localStorage !== 'undefined' && localStorage.getItem('kyiv_nick')) || 'Бочко',
+  brMode: 'squad',
+  playerCount: 12,
+  state: null,
+  localPlayerId: null,
+  spectateId: null,
+  selectedSkin: 'hamster',
+  keys: {},
+  mouse: { x: 0, y: 0, down: false, rdown: false },
+  hitmarkerTimer: 0,
+  hitmarkerHead: false,
+  dmgVignetteTimer: 0,
+  lastPhase: null,
+  netSnapTimer: 0,
+
+  init() {
+    buildAvatarCache();
+    this.bindUI();
+    this.renderMenuPreviewLoop();
+    requestAnimationFrame((t) => this.loop(t));
+  },
+
+  bindUI() {
+    const nickLabel = document.getElementById('nickDisplayLabel');
+    const nickEditWrap = document.getElementById('nickEditWrap');
+    const nickEl = document.getElementById('nickInput');
+    nickLabel.textContent = this.nick;
+    nickEl.value = this.nick;
+
+    document.getElementById('btnChangeNick').onclick = () => {
+      nickEditWrap.classList.toggle('hidden');
+      if (!nickEditWrap.classList.contains('hidden')) nickEl.focus();
+    };
+    const saveNick = () => {
+      this.nick = nickEl.value.trim() || 'Бочко';
+      nickLabel.textContent = this.nick;
+      localStorage.setItem('kyiv_nick', this.nick);
+      nickEditWrap.classList.add('hidden');
+    };
+    document.getElementById('btnSaveNick').onclick = saveNick;
+    nickEl.addEventListener('keydown', (e) => { if (e.key === 'Enter') saveNick(); });
+    document.getElementById('btnRandNick').onclick = () => {
+      const pool = ['Бочко','Клюсик','Сатвій','Ярема','Карась-7','Пірат-Міша','Анонімус'];
+      this.nick = pool[Math.floor(Math.random()*pool.length)];
+      nickEl.value = this.nick; nickLabel.textContent = this.nick;
+      localStorage.setItem('kyiv_nick', this.nick);
+    };
+
+    document.querySelectorAll('#brModePills .mode-pill').forEach(el => {
+      el.onclick = () => {
+        document.querySelectorAll('#brModePills .mode-pill').forEach(x=>x.classList.remove('active'));
+        el.classList.add('active');
+        this.brMode = el.dataset.brmode;
+      };
+    });
+    document.querySelectorAll('#playerCountPills .mode-pill').forEach(el => {
+      el.onclick = () => {
+        document.querySelectorAll('#playerCountPills .mode-pill').forEach(x=>x.classList.remove('active'));
+        el.classList.add('active');
+        this.playerCount = Number(el.dataset.cnt);
+      };
+    });
+
+    document.getElementById('btnPlayBots').onclick = () => {
+      SFX.init();
+      Net.isOnline = false;
+      Net.isHost = true;
+      Net.brMode = this.brMode;
+      this.localPlayerId = 'local_1';
+
+      const parts = [];
+      parts.push({
+        id: this.localPlayerId, name: this.nick,
+        team: this.brMode==='solo' ? 'S_local' : 'Загін 1',
+        teamLabel: this.brMode==='solo' ? this.nick : 'Загін 1',
+        isBot:false, skin:this.selectedSkin, ready:true
+      });
+      for (let i = 1; i < this.playerCount; i++) {
+        const sq = Math.floor(i / 3) + 1; // squads of 3 or 2
+        const teamName = this.brMode==='solo' ? ('S_bot'+i) : ('Загін ' + (Math.floor(i/2)+1));
+        parts.push({
+          id: 'bot_' + i,
+          name: BOT_NAMES[i % BOT_NAMES.length] + (i >= BOT_NAMES.length ? '-' + i : ''),
+          team: teamName,
+          teamLabel: teamName,
+          isBot:true,
+          skin: SKINS[i % SKINS.length].id,
+          ready:true
+        });
+      }
+      Net.lobbyParticipants = parts;
+      this.startCountdownToSkins();
+    };
+
+    document.getElementById('btnPlayOnlineMenu').onclick = () => {
+      document.getElementById('onlineJoinDrawer').classList.toggle('hidden');
+    };
+    document.getElementById('btnCreateOnline').onclick = () => {
+      SFX.init();
+      const code = 'KYIV-' + Math.floor(100 + Math.random()*899);
+      this.openLobby(true, code);
+    };
+    document.getElementById('btnJoinOnline').onclick = () => {
+      SFX.init();
+      const code = document.getElementById('joinCodeInput').value.trim().toUpperCase();
+      if (!code) { document.getElementById('joinCodeInput').focus(); return; }
+      this.openLobby(false, code);
+    };
+
+    document.getElementById('btnCopyRoomCode').onclick = () => {
+      navigator.clipboard?.writeText(Net.roomCode);
+      document.getElementById('btnCopyRoomCode').textContent = '✓ Скопійовано';
+      setTimeout(()=> document.getElementById('btnCopyRoomCode').textContent = '📋 Копіювати', 1500);
+    };
+    document.getElementById('btnToggleManualRtc').onclick = () => document.getElementById('manualRtcPanel').classList.toggle('hidden');
+    document.getElementById('btnRtcMakeOffer').onclick = async () => { document.getElementById('rtcLocalToken').value = await Net.manualCreateOffer(); };
+    document.getElementById('btnRtcCopyLocal').onclick = () => navigator.clipboard?.writeText(document.getElementById('rtcLocalToken').value);
+    document.getElementById('btnRtcMakeAnswer').onclick = async () => {
+      const t = document.getElementById('rtcRemoteToken').value;
+      if (t) document.getElementById('rtcLocalToken').value = await Net.manualAcceptOfferAndMakeAnswer(t);
+    };
+    document.getElementById('btnRtcAcceptAnswer').onclick = async () => {
+      const t = document.getElementById('rtcRemoteToken').value;
+      if (t) await Net.manualAcceptAnswer(t);
+    };
+
+    document.getElementById('btnLobbyToggleMode').onclick = () => {
+      if (!Net.isHost) return;
+      Net.brMode = Net.brMode === 'squad' ? 'solo' : 'squad';
+      Net.broadcastLobby();
+    };
+    document.getElementById('btnLobbyCycleTeam').onclick = () => {
+      if (Net.isHost) {
+        const p = Net.lobbyParticipants.find(x => x.id === Net.myPeerId);
+        if (p) {
+          const cur = parseInt((p.team||'1').replace(/\D/g,'')) || 1;
+          const next = (cur % 4) + 1;
+          p.team = 'Загін ' + next; p.teamLabel = p.team;
+          Net.broadcastLobby();
+        }
+      } else Net.sendToHost({ t:'cycleTeam', peerId:Net.myPeerId });
+    };
+    document.getElementById('btnAddBot').onclick = () => this.addLobbyBot();
+    document.getElementById('btnFillBots').onclick = () => {
+      if (!Net.isHost) return;
+      while (Net.lobbyParticipants.length < this.playerCount) this.addLobbyBot();
+    };
+    document.getElementById('btnLobbyReady').onclick = () => {
+      const me = Net.lobbyParticipants.find(p => p.id === Net.myPeerId);
+      if (Net.isHost) {
+        if (me) me.ready = !me.ready;
+        Net.broadcastLobby();
+        this.checkLobbyStart();
+      } else {
+        Net.sendToHost({ t:'ready', peerId:Net.myPeerId, val:!(me && me.ready) });
+      }
+    };
+    document.getElementById('btnLeaveLobby').onclick = () => {
+      Net.closeAll();
+      document.getElementById('lobbyScreen').classList.add('hidden');
+      document.getElementById('mainMenu').classList.remove('hidden');
+    };
+
+    document.getElementById('btnLockSkin').onclick = () => this.confirmSkinAndLaunch();
+    document.getElementById('btnConfirmDropNow').onclick = () => {
+      const lp = this.getLocalPlayer();
+      if (!lp || !this.state || this.state.phase !== 'predrop') return;
+      lp.dropReady = true;
+      if (!Net.isHost) Net.sendToHost({ t:'dropChoice', peerId:lp.id, x:lp.dropX, y:lp.dropY, ready:true });
+      document.getElementById('btnConfirmDropNow').textContent = '✓ Очікуємо інших...';
+    };
+
+    document.getElementById('btnToggleTopDown').onclick = () => this.toggleTopDown();
+    document.getElementById('btnToggleAudio').onclick = () => {
+      SFX.muted = !SFX.muted;
+      document.getElementById('btnToggleAudio').textContent = SFX.muted ? '🔇 Без звуку' : '🔊 Звук';
+    };
+    document.getElementById('btnUseMedHud').onclick = () => this.sendPlayerAction({ t:'medkit' });
+    document.getElementById('btnOpenBuyHud').onclick = () => this.openBuyMenu();
+    document.getElementById('btnCloseBuy').onclick = () => document.getElementById('buyMenuModal').classList.add('hidden');
+    document.getElementById('btnToggleControls').onclick = () => document.getElementById('controlsHelp').classList.toggle('hidden');
+    document.getElementById('btnCloseControls').onclick = () => document.getElementById('controlsHelp').classList.add('hidden');
+    document.getElementById('btnInGameMenu').onclick = () => { if (confirm('Вийти в головне меню?')) location.reload(); };
+    document.getElementById('btnSpecExit').onclick = () => location.reload();
+    document.getElementById('btnSpecPrev').onclick = () => this.cycleSpectator(-1);
+    document.getElementById('btnSpecNext').onclick = () => this.cycleSpectator(1);
+    document.getElementById('btnPlayAgain').onclick = () => {
+      document.getElementById('matchEndModal').classList.add('hidden');
+      this.startCountdownToSkins();
+    };
+    document.getElementById('btnBackToMain').onclick = () => location.reload();
+
+    document.getElementById('tacMapCanvas').addEventListener('click', (e) => this.onTacMapClick(e));
+
+    window.addEventListener('keydown', (e) => {
+      const code = e.code;
+      this.keys[code] = true;
+      if (code === 'KeyB' && this.state && this.state.phase === 'live') {
+        const bm = document.getElementById('buyMenuModal');
+        if (bm.classList.contains('hidden')) this.openBuyMenu(); else bm.classList.add('hidden');
+      }
+      if (code === 'KeyV' && this.state) this.toggleTopDown();
+      if (code === 'KeyH' && this.state) document.getElementById('controlsHelp').classList.toggle('hidden');
+      if (code === 'Tab' && this.state) {
+        e.preventDefault();
+        this.renderScoreboard();
+        document.getElementById('scoreboardOverlay').classList.remove('hidden');
+      }
+      const lp = this.getLocalPlayer();
+      if (!lp || !this.state) return;
+
+      if (code === 'KeyQ' && this.state.phase === 'live') {
+        const wpt = screenToWorld(this.mouse.x, this.mouse.y, lp.z);
+        this.sendPlayerAction({ t:'ping', x:wpt.x, y:wpt.y });
+      }
+      if (this.state.phase !== 'live') return;
+      if (code === 'Digit1' && lp.primary) this.sendPlayerAction({ t:'slot', slot:1 });
+      if (code === 'Digit2') this.sendPlayerAction({ t:'slot', slot:2 });
+      if (code === 'Digit3') this.sendPlayerAction({ t:'slot', slot:3 });
+      if (code === 'Digit4') this.sendPlayerAction({ t:'nade', kind:'smoke' });
+      if (code === 'Digit5') this.sendPlayerAction({ t:'nade', kind:'flash' });
+      if (code === 'Digit6') this.sendPlayerAction({ t:'nade', kind:'he' });
+      if (code === 'KeyX') this.sendPlayerAction({ t:'medkit' });
+      if (code === 'KeyR') this.sendPlayerAction({ t:'reload' });
+      if (code === 'KeyF') this.sendPlayerAction({ t:'pressF' });
+      if (code === 'Space') this.sendPlayerAction({ t:'jump' });
+    });
+    window.addEventListener('keyup', (e) => {
+      this.keys[e.code] = false;
+      if (e.code === 'Tab') document.getElementById('scoreboardOverlay').classList.add('hidden');
+    });
+
+    const cvs = document.getElementById('gameCanvas');
+    cvs.addEventListener('mousemove', (e) => { this.mouse.x = e.clientX; this.mouse.y = e.clientY; });
+    cvs.addEventListener('mousedown', (e) => {
+      SFX.init();
+      if (e.button === 0) this.mouse.down = true;
+      if (e.button === 2) this.mouse.rdown = true;
+    });
+    window.addEventListener('mouseup', (e) => {
+      if (e.button === 0) this.mouse.down = false;
+      if (e.button === 2) this.mouse.rdown = false;
+    });
+    cvs.addEventListener('contextmenu', e => e.preventDefault());
+  },
+
+  openLobby(isHost, code) {
+    Net.isOnline = true;
+    this.localPlayerId = Net.myPeerId;
+    Net.brMode = this.brMode;
+    Net.maxPlayers = this.playerCount;
+    Net.lobbyParticipants = isHost ? [{
+      id: Net.myPeerId, peerId: Net.myPeerId, name: this.nick,
+      team: 'Загін 1', teamLabel: 'Загін 1', isBot:false, skin:'hamster', ready:false
+    }] : [];
+    Net.onLobbyUpdate = () => this.renderLobby();
+    Net.onMatchMessage = (pid, msg) => this.handleNetMatchMsg(pid, msg);
+    Net.initRoom(isHost, code);
+
+    document.getElementById('mainMenu').classList.add('hidden');
+    document.getElementById('lobbyScreen').classList.remove('hidden');
+    document.getElementById('lobbyCodeDisplay').textContent = Net.roomCode;
+    this.renderLobby();
+  },
+
+  addLobbyBot() {
+    if (!Net.isHost || Net.lobbyParticipants.length >= 16) return;
+    const idx = Net.lobbyParticipants.length;
+    const sq = Math.floor(idx / 2) + 1;
+    Net.lobbyParticipants.push({
+      id: `bot_${Date.now()}_${idx}`,
+      name: BOT_NAMES[idx % BOT_NAMES.length] + ' (ШІ)',
+      team: 'Загін ' + sq, teamLabel: 'Загін ' + sq,
+      isBot:true, skin:SKINS[idx % SKINS.length].id, ready:true
+    });
+    Net.broadcastLobby();
+  },
+
+  renderLobby() {
+    const grid = document.getElementById('lobbyRosterGrid');
+    grid.innerHTML = '';
+    document.getElementById('btnLobbyToggleMode').textContent = Net.brMode === 'squad' ? 'Режим: Загони' : 'Режим: Соло';
+    for (const p of Net.lobbyParticipants) {
+      const div = document.createElement('div');
+      div.className = 'lobby-slot';
+      const badge = p.isBot
+        ? '<span class="badge badge-bot">ШІ</span>'
+        : (p.ready ? '<span class="badge badge-ready">ГОТОВИЙ</span>' : '<span class="badge badge-wait">Очікує</span>');
+      const sqTag = Net.brMode === 'squad' ? `<span style="color:var(--t-gold);font-size:11px;">${p.team}</span>` : '';
+      div.innerHTML = `<div><div>${p.name} ${p.id===Net.myPeerId?'(Ти)':''}</div>${sqTag}</div>${badge}`;
+      grid.appendChild(div);
+    }
+    const me = Net.lobbyParticipants.find(p => p.id === Net.myPeerId);
+    document.getElementById('btnLobbyReady').textContent = (me && me.ready) ? '✗ Скасувати' : '✓ ГОТОВИЙ!';
+  },
+
+  checkLobbyStart() {
+    if (!Net.isHost) return;
+    const allReady = Net.lobbyParticipants.length >= 2 && Net.lobbyParticipants.every(p => p.ready);
+    if (allReady) {
+      Net.sendAll({ t:'startCountdown', parts:Net.lobbyParticipants, brMode:Net.brMode });
+      this.startCountdownToSkins();
+    }
+  },
+
+  startCountdownToSkins() {
+    document.getElementById('mainMenu').classList.add('hidden');
+    document.getElementById('lobbyScreen').classList.add('hidden');
+    const ov = document.getElementById('countdownOverlay');
+    const numEl = document.getElementById('countdownNum');
+    ov.classList.remove('hidden');
+
+    let step = 3;
+    const tick = () => {
+      if (step > 0) {
+        numEl.textContent = step;
+        numEl.style.animation = 'none'; void numEl.offsetWidth;
+        numEl.style.animation = 'countZoom 0.85s ease-out';
+        SFX.countdown(false); step--;
+        setTimeout(tick, 900);
+      } else {
+        numEl.textContent = 'В БІЙ!';
+        SFX.countdown(true);
+        setTimeout(() => { ov.classList.add('hidden'); this.openSkinSelect(); }, 650);
+      }
+    };
+    tick();
+  },
+
+  openSkinSelect() {
+    const scr = document.getElementById('skinSelectScreen');
+    const grid = document.getElementById('skinsGrid');
+    scr.classList.remove('hidden');
+    const me = Net.lobbyParticipants.find(p => p.id === this.localPlayerId);
+    document.getElementById('skinTeamBadge').innerHTML = Net.brMode === 'solo'
+      ? '<span style="color:var(--at-blue)">РЕЖИМ: КОЖЕН САМ ЗА СЕБЕ (BATTLE ROYALE)</span>'
+      : `<span style="color:var(--t-gold)">РЕЖИМ: ЗАГОНИ (${me ? me.team : 'Загін 1'})</span>`;
+
+    grid.innerHTML = '';
+    SKINS.forEach(sk => {
+      const card = document.createElement('div');
+      card.className = 'skin-card' + (this.selectedSkin === sk.id ? ' selected' : '');
+      const cv = document.createElement('canvas');
+      cv.width = 128; cv.height = 128; cv.className = 'skin-preview-canvas';
+      drawSkinPortrait(cv.getContext('2d'), sk.id, 64, 68, 46, 0);
+      card.appendChild(cv);
+      const t = document.createElement('div');
+      t.innerHTML = `<div style="font-weight:900;font-size:15px;">${sk.name}</div><div style="font-size:11px;color:#9eb3c8;margin-top:3px;">${sk.sub}</div>`;
+      card.appendChild(t);
+      card.onclick = () => {
+        this.selectedSkin = sk.id;
+        grid.querySelectorAll('.skin-card').forEach(c => c.classList.remove('selected'));
+        card.classList.add('selected');
+        if (Net.isOnline && !Net.isHost) Net.sendToHost({ t:'skin', peerId:Net.myPeerId, skin:sk.id });
+      };
+      grid.appendChild(card);
+    });
+  },
+
+  confirmSkinAndLaunch() {
+    document.getElementById('skinSelectScreen').classList.add('hidden');
+    const me = Net.lobbyParticipants.find(p => p.id === this.localPlayerId);
+    if (me) me.skin = this.selectedSkin;
+
+    if (Net.isHost) {
+      this.state = createMatchState(Net.lobbyParticipants, Net.brMode);
+      if (Net.isOnline) Net.sendAll({ t:'initState', state:this.state });
+      this.enterInGameHud();
+    } else {
+      Net.sendToHost({ t:'skin', peerId:Net.myPeerId, skin:this.selectedSkin });
+      this.enterInGameHud();
+    }
+  },
+
+  enterInGameHud() {
+    document.getElementById('hudLayer').classList.remove('hidden');
+    document.getElementById('hudSubtitle').textContent = this.state.brMode === 'solo' ? 'Battle Royale • Соло' : 'Battle Royale • Загони';
+    document.getElementById('preRoundMapScreen').classList.remove('hidden');
+    document.getElementById('btnConfirmDropNow').textContent = '⚡ Готовий до висадки!';
+    this.renderTacMapCanvas();
+  },
+
+  onTacMapClick(e) {
+    if (!this.state || this.state.phase !== 'predrop') return;
+    const lp = this.getLocalPlayer();
+    if (!lp) return;
+    const cvs = document.getElementById('tacMapCanvas');
+    const rect = cvs.getBoundingClientRect();
+    let wx = ((e.clientX - rect.left) / rect.width) * WORLD_W;
+    let wy = ((e.clientY - rect.top) / rect.height) * WORLD_H;
+
+    // Snap out of deep mid-river unless close to bridge
+    if (wx > LEFT_BANK_X - 10 && wx < RIGHT_BANK_X + 10) {
+      if (Math.abs(wy - 900) < 120) wy = 900;
+      else wx = wx < 1900 ? LEFT_BANK_X - 50 : RIGHT_BANK_X + 50;
+    }
+    lp.dropX = clamp(wx, 80, WORLD_W - 80);
+    lp.dropY = clamp(wy, 80, WORLD_H - 80);
+    if (!Net.isHost) Net.sendToHost({ t:'dropChoice', peerId:lp.id, x:lp.dropX, y:lp.dropY, ready:lp.dropReady });
+    this.renderTacMapCanvas();
+  },
+
+  renderTacMapCanvas() {
+    if (!this.state) return;
+    const lp = this.getLocalPlayer();
+    if (!lp) return;
+    const cvs = document.getElementById('tacMapCanvas');
+    const ctx = cvs.getContext('2d');
+    const W = cvs.width, H = cvs.height;
+    const sx = W / WORLD_W, sy = H / WORLD_H;
+
+    ctx.clearRect(0, 0, W, H);
+    ctx.fillStyle = '#4e6946'; ctx.fillRect(0, 0, LEFT_BANK_X*sx, H);
+    ctx.fillStyle = '#c4ad86'; ctx.fillRect((LEFT_BANK_X-160)*sx, 0, 160*sx, H);
+    ctx.fillStyle = '#436985'; ctx.fillRect(LEFT_BANK_X*sx, 0, (RIGHT_BANK_X-LEFT_BANK_X)*sx, H);
+    ctx.fillStyle = '#4e6946'; ctx.fillRect(RIGHT_BANK_X*sx, 0, (WORLD_W-RIGHT_BANK_X)*sx, H);
+
+    ctx.fillStyle = '#8b5a2b';
+    for (const pr of PIERS) ctx.fillRect(pr.x*sx, pr.y*sy, pr.w*sx, pr.h*sy);
+    ctx.fillStyle = '#bab0a4';
+    ctx.fillRect(BRIDGE.x1*sx, BRIDGE.y1*sy, (BRIDGE.x2-BRIDGE.x1)*sx, (BRIDGE.y2-BRIDGE.y1)*sy);
+
+    ctx.strokeStyle = '#6cb4f5'; ctx.lineWidth = 2; ctx.setLineDash([6,4]);
+    for (const zl of ZIPLINES) {
+      ctx.beginPath(); ctx.moveTo(zl.x1*sx, zl.y1*sy); ctx.lineTo(zl.x2*sx, zl.y2*sy); ctx.stroke();
+    }
+    ctx.setLineDash([]);
+
+    ctx.fillStyle = '#5ce67a';
+    ctx.beginPath(); ctx.arc(RECOVERY_BOAT.x*sx, RECOVERY_BOAT.y*sy, 10, 0, Math.PI*2); ctx.fill();
+    ctx.fillStyle = '#f6c85f';
+    for (const tm of TERMINALS) ctx.fillRect(tm.x*sx-4, tm.y*sy-4, 8, 8);
+
+    // Suggested Drop Zones
+    for (const dz of DROP_ZONES) {
+      ctx.strokeStyle = 'rgba(255,255,255,0.45)'; ctx.lineWidth = 1.5;
+      ctx.beginPath(); ctx.arc(dz.x*sx, dz.y*sy, 16, 0, Math.PI*2); ctx.stroke();
+      ctx.fillStyle = '#eef5fc'; ctx.font = 'bold 10px sans-serif'; ctx.textAlign = 'center';
+      ctx.fillText(dz.name, dz.x*sx, dz.y*sy - 20);
+    }
+
+    // Squadmate drop pins
+    for (const p of this.state.players) {
+      if (p.team === lp.team && p.id !== lp.id && !p.isBot) {
+        ctx.fillStyle = '#5ce67a';
+        ctx.beginPath(); ctx.arc(p.dropX*sx, p.dropY*sy, 7, 0, Math.PI*2); ctx.fill();
+        ctx.fillText(p.name, p.dropX*sx, p.dropY*sy + 18);
+      }
+    }
+
+    // My Drop Pin
+    ctx.fillStyle = '#e6b34d'; ctx.strokeStyle = '#fff'; ctx.lineWidth = 2.5;
+    ctx.beginPath(); ctx.arc(lp.dropX*sx, lp.dropY*sy, 11, 0, Math.PI*2); ctx.fill(); ctx.stroke();
+    ctx.fillStyle = '#fff'; ctx.font = '900 11px sans-serif';
+    ctx.fillText('🪂 ТВОЯ ВИСАДКА', lp.dropX*sx, lp.dropY*sy + 23);
+
+    const sideTxt = lp.dropX < LEFT_BANK_X ? 'ЛІВИЙ БЕРЕГ' : (lp.dropX > RIGHT_BANK_X ? 'ПРАВИЙ БЕРЕГ' : 'ПІШОХІДНИЙ МІСТ');
+    document.getElementById('tacChoiceInfo').innerHTML = `Обрана точка: <b style="color:var(--t-gold)">${sideTxt}</b> (${Math.round(lp.dropX)}, ${Math.round(lp.dropY)})`;
+  },
+
+  openBuyMenu() {
+    const lp = this.getLocalPlayer();
+    if (!lp || !this.state) return;
+    const modal = document.getElementById('buyMenuModal');
+    modal.classList.remove('hidden');
+    const canBuy = this.state.matchTime < 18 || isNearTerminal(lp);
+    document.getElementById('buyCashDisplay').textContent = lp.cash;
+    document.getElementById('buyTimeStatus').textContent = canBuy
+      ? '✓ Термінал активний! Купуй зброю, броню, аптечки та гранати за кеш.'
+      : '✗ Підійди до жовтого Терміналу постачання на березі, щоб робити покупки!';
+
+    const grid = document.getElementById('buyGrid');
+    grid.innerHTML = '';
+    GEAR_SHOP.forEach(item => {
+      const div = document.createElement('div');
+      const owned = (item.kind === 'weapon' && (lp.primary === item.id || lp.pistol === item.id)) ||
+                    (item.kind === 'armor' && lp.armor >= 100);
+      const affordable = lp.cash >= item.price && canBuy && !owned;
+      div.className = 'buy-item' + (owned ? ' owned' : (!affordable ? ' disabled' : ''));
+      div.innerHTML = `
+        <div style="display:flex;justify-content:space-between;align-items:center;">
+          <b style="font-size:15px;">${item.name}</b>
+          <span style="color:#f6c85f;font-weight:900;">$${item.price}</span>
+        </div>
+        <div style="font-size:11px;color:#aebfcf;line-height:1.35;">${item.desc}</div>
+        <div style="font-size:11px;font-weight:800;color:${owned?'#5ce67a':'#8cc8ff'};margin-top:auto;">
+          ${owned ? '✓ Є В НАЯВНОСТІ' : (item.kind==='nade' ? `У тебе: ${lp.nades[item.id]||0}/2` : (item.kind==='medkit' ? `У тебе: ${lp.medkits}/3` : 'Купити'))}
+        </div>`;
+      if (affordable) {
+        div.onclick = () => {
+          this.sendPlayerAction({ t:'buy', itemId:item.id });
+          setTimeout(() => this.openBuyMenu(), 40);
+        };
+      }
+      grid.appendChild(div);
+    });
+  },
+
+  toggleTopDown() {
+    cameraMode = cameraMode === '25d' ? 'topdown' : '25d';
+    const btn = document.getElementById('btnToggleTopDown');
+    btn.classList.toggle('active-beta', cameraMode === 'topdown');
+    btn.textContent = cameraMode === 'topdown' ? '[V] Вид зверху: ВКЛ' : '[V] Вид зверху BETA';
+  },
+
+  getLocalPlayer() {
+    if (!this.state) return null;
+    return this.state.players.find(p => p.id === this.localPlayerId) || this.state.players[0];
+  },
+
+  getCameraTarget() {
+    const lp = this.getLocalPlayer();
+    if (!lp) return null;
+    if (lp.state !== 'dead') return lp;
+    const alive = this.state.players.filter(p => p.state !== 'dead');
+    if (!alive.length) return lp;
+    let spec = alive.find(p => p.id === this.spectateId) || alive[0];
+    this.spectateId = spec.id;
+    return spec;
+  },
+
+  cycleSpectator(dir) {
+    if (!this.state) return;
+    const alive = this.state.players.filter(p => p.state !== 'dead');
+    if (!alive.length) return;
+    const idx = alive.findIndex(p => p.id === this.spectateId);
+    const next = (idx + dir + alive.length) % alive.length;
+    this.spectateId = alive[next].id;
+  },
+
+  sendPlayerAction(act) {
+    if (!this.state) return;
+    if (Net.isHost) this.applyAction(this.localPlayerId, act);
+    else Net.sendToHost({ t:'act', peerId:this.localPlayerId, act });
+  },
+
+  applyAction(pid, act) {
+    const pl = this.state.players.find(p => p.id === pid);
+    if (!pl) return;
+    if (act.t === 'buy') buyItem(this.state, pl, act.itemId);
+    else if (act.t === 'slot') { pl.activeSlot = act.slot; pl.reloadTimer = 0; }
+    else if (act.t === 'reload') startReload(pl);
+    else if (act.t === 'medkit') startMedkit(pl);
+    else if (act.t === 'nade') throwNade(this.state, pl, act.kind);
+    else if (act.t === 'pressF') pl.input.f = true;
+    else if (act.t === 'jump') pl.input.jump = true;
+    else if (act.t === 'ping') createTeamPing(this.state, pl, act.x, act.y);
+  },
+
+  handleNetMatchMsg(peerId, msg) {
+    if (Net.isHost) {
+      if (msg.t === 'input') {
+        const pl = this.state?.players.find(p => p.id === msg.peerId);
+        if (pl) Object.assign(pl.input, msg.inp);
+      } else if (msg.t === 'act') {
+        this.applyAction(msg.peerId, msg.act);
+      } else if (msg.t === 'dropChoice') {
+        const pl = this.state?.players.find(p => p.id === msg.peerId);
+        if (pl) { pl.dropX = msg.x; pl.dropY = msg.y; if (msg.ready) pl.dropReady = true; }
+      }
+    } else {
+      if (msg.t === 'startCountdown') {
+        Net.lobbyParticipants = msg.parts; Net.brMode = msg.brMode;
+        this.startCountdownToSkins();
+      } else if (msg.t === 'initState' || msg.t === 'snap') {
+        this.state = msg.state;
+        if (msg.t === 'initState') this.enterInGameHud();
+      }
+    }
+  },
+
+  renderScoreboard() {
+    if (!this.state) return;
+    const alive = this.state.players.filter(p => p.state !== 'dead').length;
+    document.getElementById('sbRoundInfo').textContent = `Живих: ${alive}/${this.state.players.length} • Фаза Зони ${this.state.storm.phaseIdx + 1}`;
+    const tb = document.getElementById('sbTableAll');
+    tb.innerHTML = '<tr><th>Боєць</th><th>Загін</th><th>Скін</th><th>Фраги</th><th>Кеш</th><th>Стан</th></tr>';
+    const sorted = [...this.state.players].sort((a,b) => (a.state==='dead'?1:0)-(b.state==='dead'?1:0) || b.kills-a.kills);
+    for (const p of sorted) {
+      const sk = SKINS.find(s => s.id === p.skin);
+      const stTxt = p.state === 'alive' ? `♥ ${p.hp}` : (p.state === 'downed' ? `⏳ ${Math.ceil(p.downedTimer)}с` : `💀 #${p.placement}`);
+      tb.innerHTML += `<tr><td><b>${p.name}</b></td><td>${p.teamLabel}</td><td>${sk?sk.name:p.skin}</td><td>${p.kills}</td><td style="color:#f6c85f">$${p.cash}</td><td>${stTxt}</td></tr>`;
+    }
+  },
+
+  loop(ts) {
+    const dt = Math.min(0.05, (ts - (this._lastTs || ts)) / 1000);
+    this._lastTs = ts;
+    const cvs = document.getElementById('gameCanvas');
+    if (cvs.width !== window.innerWidth || cvs.height !== window.innerHeight) {
+      cvs.width = window.innerWidth; cvs.height = window.innerHeight;
+    }
+    const ctx = cvs.getContext('2d');
+
+    if (this.state) {
+      this.gatherLocalInput();
+      if (Net.isHost) {
+        stepSimulation(this.state, dt);
+        this.processAudioAndVisualEvents();
+        if (Net.isOnline) {
+          this.netSnapTimer += dt;
+          if (this.netSnapTimer >= 0.045) {
+            this.netSnapTimer = 0;
+            Net.sendAll({ t:'snap', state:this.state });
+          }
+        }
+      }
+      this.updateCameraAndOverlays(dt, cvs.width, cvs.height);
+      const viewPl = this.getCameraTarget();
+      drawKyivWorld(ctx, this.state, viewPl ? viewPl.id : this.localPlayerId, cvs.width, cvs.height, ts/1000);
+      this.drawCrosshairAndHitmarker(ctx);
+      this.updateHUD();
+      drawMinimap(this.state, viewPl);
+    }
+    requestAnimationFrame((t) => this.loop(t));
+  },
+
+  gatherLocalInput() {
+    const lp = this.getLocalPlayer();
+    if (!lp) return;
+    let mx = 0, my = 0;
+    if (this.keys['KeyW'] || this.keys['ArrowUp']) my -= 1;
+    if (this.keys['KeyS'] || this.keys['ArrowDown']) my += 1;
+    if (this.keys['KeyA'] || this.keys['ArrowLeft']) mx -= 1;
+    if (this.keys['KeyD'] || this.keys['ArrowRight']) mx += 1;
+
+    const pScreen = worldToScreen(lp.x, lp.y, lp.z);
+    const aim = Math.atan2((this.mouse.y - pScreen.y) / (cameraMode==='25d'?0.78:1), this.mouse.x - pScreen.x);
+
+    const inp = {
+      mx, my, aim,
+      shoot: this.mouse.down && document.getElementById('buyMenuModal').classList.contains('hidden') && document.getElementById('preRoundMapScreen').classList.contains('hidden'),
+      scope: this.mouse.rdown,
+      walk: !!this.keys['ShiftLeft'] || !!this.keys['ShiftRight'],
+      e: !!this.keys['KeyE'],
+      f: lp.input.f,
+      jump: lp.input.jump
+    };
+    if (Net.isHost) {
+      lp.input.mx = inp.mx; lp.input.my = inp.my; lp.input.aim = inp.aim;
+      lp.input.shoot = inp.shoot; lp.input.scope = inp.scope; lp.input.walk = inp.walk;
+      lp.input.e = inp.e;
+    } else {
+      Net.sendToHost({ t:'input', peerId:this.localPlayerId, inp });
+    }
+  },
+
+  processAudioAndVisualEvents() {
+    const lp = this.getLocalPlayer();
+    for (const ev of this.state.events) {
+      if (ev.type === 'shoot') {
+        const d = lp ? dist2D(lp.x, lp.y, ev.x, ev.y) : 0;
+        SFX.shoot(ev.wId, clamp(1 - d / 1600, 0.08, 1));
+        if (lp && ev.playerId === lp.id) cam.shake = Math.max(cam.shake, ev.wId === 'awp' ? 9 : 3);
+      } else if (ev.type === 'hit') {
+        if (lp && ev.attackerId === lp.id) {
+          this.hitmarkerTimer = 0.16; this.hitmarkerHead = ev.head;
+          if (ev.head) SFX.headshot(); else SFX.hit();
+        }
+        if (lp && ev.targetId === lp.id) {
+          this.dmgVignetteTimer = 0.25; cam.shake = Math.max(cam.shake, 7);
+        }
+      } else if (ev.type === 'splash') SFX.splash();
+      else if (ev.type === 'shake') SFX.shake();
+      else if (ev.type === 'zipline') SFX.zipline();
+      else if (ev.type === 'rope') SFX.rope();
+      else if (ev.type === 'ping') { if (lp && ev.team === lp.team) SFX.ping(); }
+      else if (ev.type === 'loot') { if (lp && ev.playerId === lp.id) SFX.loot(); }
+      else if (ev.type === 'explosion') { SFX.explosion(); cam.shake = 18; }
+    }
+  },
+
+  updateCameraAndOverlays(dt, W, H) {
+    const lp = this.getLocalPlayer();
+    const viewPl = this.getCameraTarget();
+    if (!lp || !viewPl) return;
+    cam.shake = Math.max(0, cam.shake - dt * 28);
+
+    if (this.lastPhase !== this.state.phase) {
+      this.lastPhase = this.state.phase;
+      if (this.state.phase === 'live') {
+        document.getElementById('preRoundMapScreen').classList.add('hidden');
+      } else if (this.state.phase === 'matchend') {
+        const mm = document.getElementById('matchEndModal');
+        mm.classList.remove('hidden');
+        const iWon = lp.team === this.state.winnerTeam;
+        document.getElementById('matchEndTitle').textContent = iWon ? '🏆 ПЕРЕМОГА В КИЄВІ!' : '💀 ВИБУВ ІЗ МАТЧУ';
+        document.getElementById('matchEndPlace').textContent = `Твоє місце: #${lp.placement} з ${this.state.players.length}`;
+        document.getElementById('matchEndStats').innerHTML = `Переможець: <b style="color:var(--t-gold)">${this.state.winnerName}</b><br>Твої фраги: <b>${lp.kills}</b>`;
+      }
+    }
+
+    if (this.state.phase === 'predrop') {
+      document.getElementById('tacTimerLabel').textContent = Math.ceil(this.state.preDropTimer) + 'с';
+    }
+
+    const specBar = document.getElementById('spectatorBar');
+    if (lp.state === 'dead' && this.state.phase === 'live') {
+      specBar.classList.remove('hidden');
+      document.getElementById('specTargetName').textContent = viewPl.name;
+    } else {
+      specBar.classList.add('hidden');
+    }
+
+    const lookBias = viewPl.scoped ? 0.34 : 0.14;
+    const targetCamX = viewPl.x - W * 0.5 + (this.mouse.x - W * 0.5) * lookBias;
+    const yScale = cameraMode === '25d' ? 0.78 : 1;
+    const targetCamY = viewPl.y - (H * 0.5) / yScale + ((this.mouse.y - H * 0.5) / yScale) * lookBias;
+    cam.x += (targetCamX - cam.x) * Math.min(1, dt * 10);
+    cam.y += (targetCamY - cam.y) * Math.min(1, dt * 10);
+
+    document.getElementById('flashOverlay').style.opacity = clamp(lp.flashBlind * 0.85, 0, 0.96);
+    this.dmgVignetteTimer = Math.max(0, this.dmgVignetteTimer - dt);
+    document.getElementById('damageVignette').style.opacity = this.dmgVignetteTimer > 0 ? 0.85 : 0;
+    this.hitmarkerTimer = Math.max(0, this.hitmarkerTimer - dt);
+  },
+
+  drawCrosshairAndHitmarker(ctx) {
+    const mx = this.mouse.x, my = this.mouse.y;
+    const lp = this.getLocalPlayer();
+    if (!lp || lp.state !== 'alive') return;
+    const moving = Math.hypot(lp.vx, lp.vy) > 25;
+    const gap = lp.scoped ? 4 : (moving ? 14 : 7);
+
+    ctx.save();
+    if (lp.scoped) {
+      ctx.strokeStyle = 'rgba(0,0,0,0.85)'; ctx.lineWidth = 1.5;
+      ctx.beginPath(); ctx.arc(mx, my, 120, 0, Math.PI*2); ctx.stroke();
+      ctx.beginPath(); ctx.moveTo(mx-120, my); ctx.lineTo(mx+120, my); ctx.moveTo(mx, my-120); ctx.lineTo(mx, my+120); ctx.stroke();
+    }
+    ctx.strokeStyle = lp.inWater || lp.shakeTimer > 0 ? '#ff6969' : '#6bff95';
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.moveTo(mx - gap - 7, my); ctx.lineTo(mx - gap, my);
+    ctx.moveTo(mx + gap, my);     ctx.lineTo(mx + gap + 7, my);
+    ctx.moveTo(mx, my - gap - 7); ctx.lineTo(mx, my - gap);
+    ctx.moveTo(mx, my + gap);     ctx.lineTo(mx, my + gap + 7);
+    ctx.stroke();
+
+    if (this.hitmarkerTimer > 0) {
+      ctx.strokeStyle = this.hitmarkerHead ? '#ff4040' : '#ffffff';
+      ctx.lineWidth = this.hitmarkerHead ? 3 : 2;
+      const s = this.hitmarkerHead ? 11 : 7;
+      ctx.beginPath();
+      ctx.moveTo(mx - s, my - s); ctx.lineTo(mx - 3, my - 3);
+      ctx.moveTo(mx + s, my - s); ctx.lineTo(mx + 3, my - 3);
+      ctx.moveTo(mx - s, my + s); ctx.lineTo(mx - 3, my + 3);
+      ctx.moveTo(mx + s, my + s); ctx.lineTo(mx + 3, my + 3);
+      ctx.stroke();
+    }
+    ctx.restore();
+  },
+
+  updateHUD() {
+    const st = this.state;
+    const lp = this.getLocalPlayer();
+    if (!st || !lp) return;
+
+    const alive = st.players.filter(p => p.state !== 'dead').length;
+    document.getElementById('hudAliveCount').textContent = `${alive} / ${st.players.length}`;
+    document.getElementById('hudMyKills').textContent = lp.kills;
+
+    const zTimer = document.getElementById('hudZoneTimer');
+    const phaseEl = document.getElementById('phaseBanner');
+    if (st.phase === 'predrop') {
+      zTimer.classList.remove('storm-moving');
+      zTimer.textContent = `🪂 ${Math.ceil(st.preDropTimer)}с`;
+      phaseEl.textContent = 'ВИБІР ТОЧКИ ВИСАДКИ НА МАПІ';
+    } else {
+      const m = Math.floor(st.storm.timer / 60);
+      const s = Math.floor(st.storm.timer % 60);
+      zTimer.classList.toggle('storm-moving', st.storm.shrinking);
+      zTimer.textContent = `🌀 ${m}:${String(s).padStart(2,'0')}`;
+      phaseEl.textContent = st.storm.shrinking
+        ? `⚡ ШТОРМ ЗВУЖУЄТЬСЯ! (ФАЗА ${st.storm.phaseIdx+1} • ${st.storm.dps} DPS)`
+        : `ЗОНА ФАЗА ${st.storm.phaseIdx+1} • ШТОРМ ЧЕРЕЗ ${Math.ceil(st.storm.timer)}с`;
+    }
+
+    const bw = document.getElementById('bridgeWarningBar');
+    if (lp.onBridge && lp.state === 'alive') {
+      bw.classList.remove('hidden');
+      bw.classList.toggle('crit', lp.bridgeTimer < 5.5);
+      document.getElementById('bridgeTimerText').textContent = lp.bridgeTimer.toFixed(1) + 'с';
+      document.getElementById('bridgeBarFill').style.width = `${(lp.bridgeTimer / TIMERS.BRIDGE_MAX) * 100}%`;
+    } else {
+      bw.classList.add('hidden');
+    }
+
+    const kfEl = document.getElementById('killfeed');
+    kfEl.innerHTML = st.killfeed.map(k => `
+      <div class="kf-item">
+        <span class="kf-t">${k.killer}</span>
+        <span class="kf-wp">[${k.weapon}]${k.head?' 🎯':''}</span>
+        <span class="kf-at">${k.victim}</span>
+      </div>`).join('');
+
+    // Squad Roster Left HUD
+    const box = document.getElementById('rosterList');
+    const mates = st.players.filter(x => x.team === lp.team);
+    document.getElementById('rosterTitle').textContent = st.brMode === 'solo' ? 'БОЄЦЬ (СОЛО)' : lp.teamLabel.toUpperCase();
+    box.innerHTML = '';
+    for (const p of mates) {
+      const card = document.createElement('div');
+      card.className = `roster-card${p.state==='dead'?' dead':''}${p.state==='downed'?' downed':''}`;
+      const avSrc = SKIN_AVATAR_URLS[p.skin] || '';
+      const hpHtml = p.state === 'alive' ? `♥ ${p.hp}` : (p.state === 'downed' ? `⏳ ${Math.ceil(p.downedTimer)}с` : '💀');
+      const icon = p.inWater ? ' 🌊' : (p.boatId ? ' ⛵' : (p.inBush ? ' 🌿' : ''));
+      card.innerHTML = `
+        <img class="roster-avatar" src="${avSrc}" />
+        <div class="roster-info">
+          <div class="roster-name ${p.id===lp.id?'is-me':''}">${p.name}${icon}</div>
+          <div class="roster-hp ${p.state==='downed'?'downed-txt':(p.state==='dead'?'dead-txt':'')}">${hpHtml} • 🎯${p.kills}</div>
+        </div>`;
+      box.appendChild(card);
+    }
+
+    document.getElementById('hudMyHp').textContent = lp.state === 'alive' ? lp.hp : 0;
+    document.getElementById('hudMyArmor').textContent = lp.armor;
+    document.getElementById('hudMyMeds').textContent = lp.medkits;
+    document.getElementById('hudMyCash').textContent = lp.cash;
+
+    const s1 = document.getElementById('slot1');
+    s1.textContent = lp.primary ? `[1] ${WEAPONS[lp.primary].name}` : '[1] —';
+    s1.className = 'w-slot' + (lp.activeSlot===1?' active':'') + (!lp.primary?' empty':'');
+    const s2 = document.getElementById('slot2');
+    s2.textContent = `[2] ${WEAPONS[lp.pistol].name}`;
+    s2.className = 'w-slot' + (lp.activeSlot===2?' active':'');
+    document.getElementById('slot3').className = 'w-slot' + (lp.activeSlot===3?' active':'');
+    document.getElementById('slot4').textContent = `[4] Дим (${lp.nades.smoke})`;
+    document.getElementById('slot4').className = 'w-slot' + (!lp.nades.smoke?' empty':'');
+    document.getElementById('slot5').textContent = `[5] Флеш (${lp.nades.flash})`;
+    document.getElementById('slot5').className = 'w-slot' + (!lp.nades.flash?' empty':'');
+    document.getElementById('slot6').textContent = `[6] HE (${lp.nades.he})`;
+    document.getElementById('slot6').className = 'w-slot' + (!lp.nades.he?' empty':'');
+
+    const wId = getActiveWeaponId(lp);
+    const w = WEAPONS[wId];
+    document.getElementById('weaponNameLabel').textContent = w.name;
+    const am = lp.ammo[wId];
+    document.getElementById('ammoDisplay').textContent = am ? am.mag : '∞';
+    document.getElementById('ammoReserve').textContent = am ? `/ ${am.res}` : '';
+    const wCv = document.getElementById('hudWeaponCanvas');
+    if (this._lastHudWeapon !== wId) {
+      this._lastHudWeapon = wId;
+      drawWeaponIcon(wCv.getContext('2d'), wId, wCv.width, wCv.height);
+    }
+
+    const cp = document.getElementById('centerPrompts');
+    const msgs = [];
+    if (lp.state === 'downed') {
+      msgs.push(`<div class="prompt-pill warn">${lp.healingOnBoat ? '✚ ЛІКУВАННЯ НА ЛОДЦІ ВІДНОВЛЕННЯ...' : `⚠️ НОКАУТ! ТІМЕЙТ МАЄ ЗАТЯГНУТИ ПІД МІСТ ЗА ${Math.ceil(lp.downedTimer)}с!`}</div>`);
+    } else if (lp.state === 'alive') {
+      const inStorm = dist2D(lp.x, lp.y, st.storm.cx, st.storm.cy) > st.storm.r;
+      if (inStorm) msgs.push(`<div class="prompt-pill storm">⚡ ТИ В ШТОРМІ! БІЖИ / ПЛИВИ В БЕЗПЕЧНУ ЗОНУ! (-${st.storm.dps} HP/с)</div>`);
+      if (lp.inWater) msgs.push(`<div class="prompt-pill warn">🌊 У ВОДІ — ПЛИВЕШ ПОВІЛЬНО І НЕ МОЖЕШ СТРІЛЯТИ!</div>`);
+      if (lp.inBush) msgs.push(`<div class="prompt-pill rescue">🌿 У КУЩАХ — СКРИТИЙ ВІД ВОРОГІВ ЗДАЛЕКУ</div>`);
+      if (lp.shakeTimer > 0) msgs.push(`<div class="progress-box"><div class="progress-box-label">💧 ОБТРУШУВАННЯ... ${lp.shakeTimer.toFixed(1)} / 3.0с</div><div class="progress-box-bar"><div class="progress-box-fill" style="width:${(1 - lp.shakeTimer/TIMERS.SHAKE_OFF)*100}%"></div></div></div>`);
+      if (lp.medTimer > 0) msgs.push(`<div class="progress-box"><div class="progress-box-label">✚ АПТЕЧКА... ${(TIMERS.MEDKIT_USE - lp.medTimer).toFixed(1)} / 2.5с</div><div class="progress-box-bar"><div class="progress-box-fill" style="width:${(1 - lp.medTimer/TIMERS.MEDKIT_USE)*100}%"></div></div></div>`);
+      if (lp.reloadTimer > 0) msgs.push(`<div class="prompt-pill">🔄 ПЕРЕЗАРЯДКА... ${lp.reloadTimer.toFixed(1)}с</div>`);
+      if (lp.carryingId) msgs.push(`<div class="prompt-pill rescue">🚑 НЕСЕШ ТІМЕЙТА — НА ЛОДКУ ВІДНОВЛЕННЯ ПІД МОСТОМ! ([F] кинути)</div>`);
+      if (lp.boatId) msgs.push(`<div class="prompt-pill">⛵ НА ЧОВНІ — Пливи до берега/причалу (автозлаз!) або [E] у воду</div>`);
+      if (lp.zipline) msgs.push(`<div class="prompt-pill">⚡ НА ЗІПЛАЙНІ — швидка переправа через Дніпро!</div>`);
+      if (isNearTerminal(lp)) msgs.push(`<div class="prompt-pill" style="border-color:var(--t-gold)">🛒 [B] ВІДКРИТИ ТЕРМІНАЛ ПОСТАЧАННЯ</div>`);
+
+      if (lp.onBridge && st.players.some(tm => tm.team===lp.team && tm.state==='alive' && tm.inWater && !tm.ropePull && dist2D(lp.x,lp.y,tm.x,tm.y)<245)) {
+        msgs.push(`<div class="prompt-pill rescue">[F] КИНУТИ НИТКУ ТІМЕЙТУ У ВОДУ!</div>`);
+      }
+      if (!lp.carryingId && st.players.some(tm => tm.id!==lp.id && tm.team===lp.team && tm.state==='downed' && !tm.draggedBy && dist2D(lp.x,lp.y,tm.x,tm.y)<62)) {
+        msgs.push(`<div class="prompt-pill rescue">[F] ЗАТЯГНУТИ ПОРАНЕНОГО НА ЛОДКУ ВІДНОВЛЕННЯ!</div>`);
+      }
+      if (Math.hypot((lp.x-RECOVERY_BOAT.x)/RECOVERY_BOAT.rx, (lp.y-RECOVERY_BOAT.y)/RECOVERY_BOAT.ry)<=1.1 && lp.z<40) {
+        msgs.push(`<div class="prompt-pill rescue">[E] ПІДНЯТИСЬ НА МІСТ З ЛОДКИ ВІДНОВЛЕННЯ</div>`);
+      }
+    }
+    cp.innerHTML = msgs.join('');
+  },
+
+  renderMenuPreviewLoop() {
+    const drawBg = (t) => {
+      if (this.state) return;
+      const cvs = document.getElementById('gameCanvas');
+      if (cvs.width !== window.innerWidth || cvs.height !== window.innerHeight) {
+        cvs.width = window.innerWidth; cvs.height = window.innerHeight;
+      }
+      const ctx = cvs.getContext('2d');
+      cam.x = 1900 - cvs.width * 0.5 + Math.sin(t * 0.0003) * 420;
+      cam.y = 900 - (cvs.height * 0.5) / 0.78;
+      if (!this._previewState) {
+        this._previewState = createMatchState([
+          { id:'p1', name:'Клюсик', team:'SQ1', skin:'hamster' },
+          { id:'p2', name:'Анонімус', team:'SQ1', skin:'skibidi' },
+          { id:'p3', name:'Сатвій', team:'SQ2', skin:'cat' },
+          { id:'p4', name:'Карась', team:'SQ2', skin:'fish' },
+          { id:'p5', name:'Міша', team:'SQ3', skin:'pirate' }
+        ], 'squad');
+        this._previewState.phase = 'live';
+        this._previewState.players[0].x = 640;  this._previewState.players[0].y = 900;
+        this._previewState.players[1].x = 1500; this._previewState.players[1].y = 900; this._previewState.players[1].z = BRIDGE.z; this._previewState.players[1].onBridge = true;
+        this._previewState.players[2].x = 2250; this._previewState.players[2].y = 880; this._previewState.players[2].z = BRIDGE.z; this._previewState.players[2].onBridge = true;
+        this._previewState.players[3].x = 2080; this._previewState.players[3].y = 1050; this._previewState.players[3].inWater = true;
+        this._previewState.players[4].x = 1820; this._previewState.players[4].y = 310; this._previewState.players[4].boatId = 'boat_MN';
+      }
+      drawKyivWorld(ctx, this._previewState, 'none', cvs.width, cvs.height, t/1000);
+      requestAnimationFrame(drawBg);
+    };
+    requestAnimationFrame(drawBg);
+  }
+};
+
+if (typeof window !== 'undefined') window.addEventListener('DOMContentLoaded', () => App.init());
+})();
+</script>
+</body>
+</html>
